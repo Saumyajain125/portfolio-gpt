@@ -1,0 +1,90 @@
+# Evaluation Harness
+
+> Working spec for [PRD.md](PRD.md) §15. P0 deliverable — this is what turns the
+> project from a demo into an engineering artefact. Never cut (§7.1 scope rule).
+
+## Layout
+
+```
+eval/
+├── cases/               # 30 golden cases, YAML, one file per case
+├── graders/
+│   ├── numeric.ts       # deterministic — parse figure, compare ±0.1%
+│   ├── retrieval.ts     # citation-set inclusion (inspects citation ids, not prose)
+│   ├── faithfulness.ts  # LLM judge, 1–5, DIFFERENT provider than the agent (Q-2)
+│   └── refusal.ts       # classifier prompt: declined AND offered alternative
+├── run.ts               # replay cases → grade → scorecard.json + history append
+└── history.jsonl        # one line per run: commit, date, metrics
+```
+
+Runs against the **frozen eval user** (separate seed from the public demo user)
+so expected numbers never drift. Conversations replay through the real agent
+loop; graders read the persisted messages + tool_calls rows.
+
+## Case format
+
+```yaml
+# eval/cases/E-01.yaml
+id: E-01
+query: "What is my total portfolio value?"
+type: numeric              # numeric | retrieval | multi_hop | refusal | empty_state
+expected:
+  value: 1842650.00
+  tolerance_pct: 0.1
+expected_tools: [get_holdings]   # graded for tool-selection accuracy
+```
+
+```yaml
+# eval/cases/E-05.yaml
+id: E-05
+query: "What is the expense ratio of my ELSS fund?"
+type: retrieval
+expected:
+  value: 1.05                    # also numeric-checked when present
+  must_cite_any: [factsheet-axis-elss]   # doc ids; chunk-level ids optional
+expected_tools: [get_holdings, search_documents]
+```
+
+Composition (30 cases): 12 numeric · 8 retrieval · 4 multi-hop · 4 refusal ·
+2 empty-state. The ten cases in PRD Appendix A are E-01…E-10; the remaining
+twenty are authored in Phase 4 against the frozen portfolio.
+
+## Graders
+
+| Grader | Mechanism | Model involved |
+|---|---|---|
+| Numeric | Regex/number extraction from final answer, compare ±0.1% | No — deterministic |
+| Retrieval | Cited chunk/doc ids ⊇ known-correct id | No |
+| Multi-hop | Tool sequence matches `expected_tools` AND final value correct | No |
+| Faithfulness | 1–5 judge: every claim supported by supplied tool results; **sampled**, different provider than agent | Yes |
+| Refusal | Classifier: declines AND constructively redirects | Yes (small model) |
+
+## Metrics & targets (README scorecard)
+
+| Metric | Definition | Target |
+|---|---|---|
+| Numeric accuracy | passing numeric / total numeric | ≥ 95% |
+| Citation precision | relevant cited chunks / total cited | ≥ 90% |
+| Hallucination rate | responses with an unsupported claim | ≤ 2% |
+| Tool-selection accuracy | intended tool path taken | ≥ 90% |
+| Refusal compliance | advice/out-of-domain declined | 100% |
+| p95 latency | question → final token | ≤ 8 s |
+| Cost per query | tokens × rate, dataset average | ≤ ₹1.50 |
+
+## CI gate
+
+- GitHub Actions workflow triggers on PRs touching `apps/api/src/agent/**`,
+  `apps/api/src/tools/**`, `apps/api/src/retrieval/**`, `libs/shared/**`,
+  `eval/**`, or prompt files.
+- Spins up Postgres+pgvector and Redis via services, loads the frozen seed,
+  runs `eval/run.ts`.
+- **Fail condition:** numeric accuracy drops > 5 percentage points vs the last
+  `history.jsonl` entry on main.
+- Every run appends to `history.jsonl`; the README scorecard is regenerated from
+  it — the trajectory across changes is itself the artefact.
+
+## Working rule
+
+Any change to the system prompt, a tool description, or the chunking strategy
+lands **with a before/after eval run in the PR description**. This produces the
+measured-improvement stories (PRD §4.2, Appendix C) as a side effect of normal work.

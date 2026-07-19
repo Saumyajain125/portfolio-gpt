@@ -1,0 +1,122 @@
+# Implementation Plan
+
+> Executable checklist for [PRD.md](PRD.md) §19. Fourteen working days, six
+> phases, each with a hard exit criterion. Tick boxes as work lands; a phase that
+> runs over drops features, never the eval harness or the deployment (§7 scope rule).
+>
+> Sequencing rationale (§19.2): the agent loop lands **before** retrieval — the
+> project is demonstrable from the end of Phase 2 onward.
+
+## Phase 0 — Walking skeleton (Day 1)
+
+**Exit criterion: a message typed in the browser streams a model response end to end.**
+
+- [ ] NX workspace: `apps/web` (Next.js 15), `apps/api` (NestJS), `libs/shared`
+- [ ] `docker-compose.yml`: postgres:16 + pgvector, redis, localstack/minio
+- [ ] TypeORM wired, initial migration from [DATA-MODEL.md](DATA-MODEL.md)
+- [ ] `.env.example` with every variable; secrets gitignored
+- [ ] Provider interface + Anthropic adapter (streaming, no tools yet)
+- [ ] `POST /api/chat` SSE transport → Next.js chat page renders tokens
+- [ ] `GET /api/health` with db/redis/s3/llm checks
+- [ ] Structured JSON logging + correlation id middleware
+
+## Phase 1 — Ingestion (Days 2–4) · FR-01…FR-08
+
+**Exit criterion: a real statement produces correct rows in holdings and transactions.**
+
+- [ ] `POST /api/documents`: multipart, ≤ 10 MB, MIME + magic-byte validation (FR-01)
+- [ ] 202 + documentId within 500 ms; job enqueued to `cas-parse` (FR-02)
+- [ ] S3 write with server-side encryption; 24 h lifecycle rule (FR-08)
+- [ ] Parse worker: decrypt → detect registrar (FR-03) → three-pass extract
+      (folios → schemes → transactions) (FR-04)
+- [ ] Scheme-name normalisation against `schemes` reference table with alias
+      fuzzy matching; seed the reference table for the demo schemes
+- [ ] Reconciliation: recomputed closing units vs stated balance, > 0.01 units
+      → warning, surfaced not swallowed
+- [ ] Failure taxonomy wired: 6 ERR_* codes, retry only ERR_TIMEOUT / ERR_STORAGE,
+      3× exponential backoff (FR-05, FR-06)
+- [ ] Single-transaction DB writes — never a half-loaded portfolio
+- [ ] Idempotent re-upload via file_hash + external_ref conflict targets (FR-07)
+- [ ] `GET /api/documents/:id` status polling; upload UI with progress + failure
+      reasons (US-2)
+- [ ] **Risk control (R-1): time-boxed to 3 days.** Fallback: one hand-verified
+      fixture statement, move on — the GenAI layer is the deliverable.
+
+## Phase 2 — Tools & agent loop (Days 5–7) · FR-10…FR-17 — *the core*
+
+**Exit criterion: "What is my XIRR on equity funds?" returns the correct figure.**
+
+- [ ] Zod schemas for all six tools in `libs/shared` ([AGENT-TOOLS.md](AGENT-TOOLS.md))
+- [ ] Tool registry + handlers: get_holdings, get_transactions (200-row cap +
+      summary), calculate_xirr (Newton–Raphson + bisection fallback),
+      get_asset_allocation, compare_funds, search_documents *stub*
+- [ ] Unit tests per handler against seeded fixtures (no model involved);
+      XIRR verified against known spreadsheet values
+- [ ] Orchestration loop with all four guards: arg validation → typed error as
+      tool result (FR-12); userId scoping in tool layer (FR-13); iteration cap 8
+      with forced final answer (FR-14); provider-exact message assembly
+- [ ] System prompt v1 (baseline in AGENT-TOOLS.md), refusal rule included (FR-17)
+- [ ] Tool trace persisted: messages + tool_calls rows (16.4)
+- [ ] SSE tool_start/tool_end events → collapsible trace panel in UI (FR-15)
+- [ ] Multi-turn context within a session, history trimmed at 10 turns (FR-18)
+- [ ] Decision point Q-1 (provider) confirmed and logged in ARCHITECTURE.md AD table
+
+## Phase 3 — Retrieval (Days 8–10) · FR-20…FR-23
+
+**Exit criterion: a factsheet question is answered with a correct, clickable citation.**
+
+- [ ] Corpus collected: 10–15 public docs (SIDs, factsheets, fund pages) for demo
+      schemes, manifest in `corpus/` with source URLs
+- [ ] Section-aware chunker: heading-bounded, target 500 / max 800 tokens,
+      80 overlap, metadata (scheme_code, doc_type, page_no, section_title) (FR-20)
+- [ ] Embedding worker (`doc-embed` queue) → doc_chunks writes
+- [ ] Hybrid search: single-round-trip SQL (vector top-20 + tsvector top-20,
+      RRF k=60 → top 5) per PRD §13.3 (FR-21)
+- [ ] Holder-scheme filter unless scheme explicitly named (FR-22)
+- [ ] search_documents tool wired for real; retrieved chunks wrapped as
+      delimited untrusted content (§17.1)
+- [ ] Citation events over SSE → inline markers + provenance (doc, page, chunk)
+      in UI (FR-16, FR-23)
+
+## Phase 4 — Evaluation (Days 11–12) · G-1…G-3
+
+**Exit criterion: a full run produces a scorecard and one measured before/after improvement.**
+
+- [ ] Frozen eval seed user (separate from demo user) with hand-computed expected values
+- [ ] 30 golden YAML cases (E-01…E-10 from PRD Appendix A + 20 authored)
+- [ ] Four graders + runner + `history.jsonl` ([EVALUATION.md](EVALUATION.md))
+- [ ] Faithfulness judge on a different provider than the agent (Q-2)
+- [ ] GitHub Actions workflow: services, seed, run, gate (fail on numeric
+      accuracy −5 pts)
+- [ ] At least one measured improvement landed (prompt or tool-description
+      iteration) with before/after numbers — the scorecard story
+
+## Phase 5 — Ship (Days 13–14) · FR-30…FR-33
+
+**Exit criterion: a stranger can use it from a public URL without signing up.**
+
+- [ ] Demo mode: `POST /api/demo/seed`, one-click from landing state, all twelve
+      reference queries (§6.2) return correct answers (FR-30)
+- [ ] Per-IP + per-session rate limits live before the URL is public (Q-5)
+- [ ] Prompt caching on system prompt + tool schemas; token ceiling per request (§16.3)
+- [ ] Deploy: web → Vercel; api + worker + postgres + redis → Railway (Q-3 lean)
+- [ ] S3 lifecycle + cleanup sweep verified in production
+- [ ] Non-advice disclaimer in chat header + footer (FR-32); INR lakh/crore
+      formatting pass (FR-33)
+- [ ] README: architecture diagram, live scorecard, twelve example queries, Loom
+      walkthrough link (FR-31, G-5)
+- [ ] Resume bullets updated with measured numbers (Appendix C)
+
+## Definition of done (§19.3)
+
+All P0 FRs pass · eval green in CI ≥ 95% numeric accuracy · public URL + demo
+mode work without signup · README carries diagram/scorecard/video · commit
+history shows daily incremental work.
+
+## Standing risk reminders
+
+- **R-2 (model computes numbers):** every tool returns pre-rounded values; twelve
+  numeric cases gate the build.
+- **R-7 (scope creep):** anything not in PRD §7.1 requires deleting something else.
+- **R-4 (interruptions):** the project is shippable from Day 7 — keep main
+  deployable from Phase 2 onward.

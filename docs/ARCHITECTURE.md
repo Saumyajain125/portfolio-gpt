@@ -1,0 +1,98 @@
+# Architecture
+
+> Working companion to [PRD.md](PRD.md) §8–§9. The PRD is authoritative for *what*;
+> this doc pins down *where things live* and records decisions as they are made.
+
+## System at a glance
+
+```
+┌─────────────┐  SSE   ┌──────────────────────────────────────┐
+│  Next.js 15 │◄───────│  NestJS API                          │
+│  chat UI    │───────►│  ┌────────────┐  ┌────────────────┐  │
+│  upload     │  HTTP  │  │ Agent      │─►│ Tool registry  │  │
+│  demo mode  │        │  │ orchestr.  │  │ (6 tools, Zod) │  │
+└─────────────┘        │  └─────┬──────┘  └───────┬────────┘  │
+                       │        │ LLM API         │ SQL       │
+                       └────────┼─────────────────┼───────────┘
+                                ▼                 ▼
+                       ┌────────────┐   ┌───────────────────┐
+                       │ Claude API │   │ Postgres 16       │
+                       └────────────┘   │  + pgvector       │◄─┐
+                                        └───────────────────┘  │
+        ┌──────────┐   ┌─────────────────────────────────────┐ │
+        │ S3       │◄──│ BullMQ workers (Redis)              │─┘
+        │ raw PDFs │   │  cas-parse · doc-embed              │
+        └──────────┘   └─────────────────────────────────────┘
+```
+
+Figures: [three-layer overview](media/media/94d906f546ff80973b8ffce50490cffff15d3ba8.png) ·
+[component architecture](media/media/5478191af8c6244c001baad5e3af7f4be807ecdc.png) ·
+[ingestion sequence](media/media/c3fd323be1f3a6d94dd2b8d4a320001b105999b3.png) ·
+[agent loop](media/media/e9b89dfed66eb528bbce0af2193c28b7f39b089d.png) ·
+[retrieval flow](media/media/0331599879e23f028d79333ef9f4bd478a6fd696.png) ·
+[ER model](media/media/61ca597e62dbbfefdae82a12bc58d1f50fe83000.png)
+
+## Monorepo layout (NX)
+
+```
+portfolio-gpt/
+├── apps/
+│   ├── web/                     # Next.js 15 — chat UI, upload, demo mode
+│   │   └── src/
+│   │       ├── app/             # RSC routes; /api/* proxies where needed
+│   │       ├── components/      # chat stream, tool-trace panel, citations
+│   │       └── lib/             # SSE client, formatting (lakh/crore)
+│   └── api/                     # NestJS
+│       └── src/
+│           ├── chat/            # POST /api/chat controller (SSE transport)
+│           ├── agent/           # orchestration loop, provider interface
+│           │   ├── providers/   # anthropic.provider.ts (+ openai later)
+│           │   └── guards/      # iteration cap, arg validation
+│           ├── tools/           # 6 tool definitions + registry
+│           ├── retrieval/       # hybrid search service (used by TOOL-6)
+│           ├── ingestion/       # upload controller, parse processor
+│           │   └── parsers/     # cams.parser.ts, kfintech.parser.ts, reconcile.ts
+│           ├── embedding/       # chunker + embed processor
+│           ├── portfolio/       # holdings/transactions repos, XIRR math
+│           ├── documents/       # document status, S3 client, cleanup job
+│           └── common/          # logging interceptor (redaction), correlation id
+├── libs/
+│   └── shared/                  # Zod tool schemas, SSE event types, error codes
+├── eval/                        # harness (Node script, not a Nest app)
+│   ├── cases/                   # 30 golden YAML cases
+│   ├── graders/                 # numeric, retrieval, faithfulness, refusal
+│   └── run.ts                   # produces scorecard.json + history append
+├── seed/                        # demo portfolio seed + frozen eval portfolio
+├── corpus/                      # 10–15 scheme docs (SIDs, factsheets) + manifest
+├── docker-compose.yml           # postgres+pgvector, redis, localstack (s3)
+└── docs/
+```
+
+Shared types rule: tool input/output schemas and SSE event payloads are defined
+once in `libs/shared` with Zod and imported by both apps — this is the reason NX
+is here (Appendix B).
+
+## Architectural decisions (from PRD §9.2, tracked)
+
+| ID | Decision | Status |
+|---|---|---|
+| AD-1 | Hand-written agent loop, no framework | Accepted |
+| AD-2 | pgvector in primary Postgres, no separate vector DB | Accepted |
+| AD-3 | All arithmetic in TypeScript; model never computes | Accepted |
+| AD-4 | Retrieval exposed as a tool, not a pipeline stage | Accepted |
+| AD-5 | Async ingestion via BullMQ | Accepted |
+| AD-6 | SSE, not websockets | Accepted |
+| AD-7 | *(new decisions made during the build get logged here)* | — |
+
+## Runtime notes
+
+- **Two processes from one NestJS app**: API server and worker run as separate
+  entrypoints (`main.ts` vs `worker.ts`) sharing modules, so Docker Compose runs
+  `api`, `worker`, `web`, `postgres`, `redis`.
+- **Provider interface**: `AgentProvider { stream(messages, tools): AsyncIterable<ProviderEvent> }`
+  — the loop consumes normalized events; Anthropic adapter first (Q-1 lean),
+  message arrays stored in provider format (JSONB) for exact replay.
+- **Eval harness observes, never lives inside, the orchestrator** — it drives
+  `/api/chat` (or the agent service directly with the frozen seed) and inspects
+  persisted tool traces.
+- **Local dev**: LocalStack (or MinIO) stands in for S3; real S3 in deploy only.

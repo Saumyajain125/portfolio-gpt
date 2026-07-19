@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Builds
+dist/
+.next/
+out/
+tmp/
+.nx/cache
+.nx/workspace-data
+
+# Env & secrets
+.env
+.env.*
+!.env.example
+
+# Test & eval outputs
+coverage/
+eval/scorecard.json
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+
+# Local data
+*.log
+pgdata/
+localstack/
+
+# Never commit real statements
+*.pdf
+!corpus/**/*.pdf
