@@ -82,7 +82,10 @@ is here (Appendix B).
 | AD-4 | Retrieval exposed as a tool, not a pipeline stage | Accepted |
 | AD-5 | Async ingestion via BullMQ | Accepted |
 | AD-6 | SSE, not websockets | Accepted |
-| AD-7 | *(new decisions made during the build get logged here)* | — |
+| AD-7 | Next.js 16 / NestJS 11 (current stable at build time) instead of the PRD's Next 15 — same App Router + DI surface, no design impact | Accepted |
+| AD-8 | Stub LLM provider selected via `LLM_PROVIDER=stub` (also the fallback when no API key) so the skeleton, loop tests, and CI run keyless | Accepted |
+| AD-9 | MinIO stands in for S3 locally (docker-compose); real S3 with lifecycle rules in deploy | Accepted |
+| AD-10 | *(new decisions made during the build get logged here)* | — |
 
 ## Runtime notes
 

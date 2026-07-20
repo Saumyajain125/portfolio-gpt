@@ -11,14 +11,18 @@
 
 **Exit criterion: a message typed in the browser streams a model response end to end.**
 
-- [ ] NX workspace: `apps/web` (Next.js 15), `apps/api` (NestJS), `libs/shared`
-- [ ] `docker-compose.yml`: postgres:16 + pgvector, redis, localstack/minio
-- [ ] TypeORM wired, initial migration from [DATA-MODEL.md](DATA-MODEL.md)
-- [ ] `.env.example` with every variable; secrets gitignored
-- [ ] Provider interface + Anthropic adapter (streaming, no tools yet)
-- [ ] `POST /api/chat` SSE transport → Next.js chat page renders tokens
-- [ ] `GET /api/health` with db/redis/s3/llm checks
-- [ ] Structured JSON logging + correlation id middleware
+- [x] NX workspace: `apps/web` (Next.js 16), `apps/api` (NestJS 11), `libs/shared`
+- [x] `docker-compose.yml`: postgres:16 + pgvector, redis, minio
+- [x] TypeORM wired, initial migration from [DATA-MODEL.md](DATA-MODEL.md)
+- [x] `.env.example` with every variable; secrets gitignored
+- [x] Provider interface + Anthropic adapter (streaming, no tools yet) + stub
+      provider for keyless dev (`LLM_PROVIDER=stub`)
+- [x] `POST /api/chat` SSE transport → Next.js chat page renders tokens
+- [x] `GET /api/health` with db/redis/s3/llm checks
+- [x] Structured JSON logging (pino) + correlation id middleware
+
+*Verified 20 Jul 2026: message typed in the browser streams end to end (stub
+provider — flip `LLM_PROVIDER=anthropic` + key for real model).*
 
 ## Phase 1 — Ingestion (Days 2–4) · FR-01…FR-08
 

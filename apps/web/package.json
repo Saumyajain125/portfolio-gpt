@@ -1,0 +1,28 @@
+{
+  "name": "web",
+  "version": "0.0.1",
+  "private": true,
+  "nx": {
+    "targets": {
+      "dev": {
+        "options": {
+          "command": "next dev --port 3000"
+        }
+      },
+      "start": {
+        "options": {
+          "command": "next start --port 3000"
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "@tailwindcss/postcss": "^4.3.3",
+    "next": "~16.1.6",
+    "postcss": "^8.5.20",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "shared": "^0.0.1",
+    "tailwindcss": "^4.3.3"
+  }
+}

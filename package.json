@@ -1,0 +1,60 @@
+{
+  "name": "portfolio-gpt",
+  "version": "0.0.0",
+  "license": "MIT",
+  "scripts": {
+    "dev:api": "nx serve api",
+    "dev:web": "nx dev web",
+    "migrate": "tsx node_modules/typeorm/cli.js migration:run -d apps/api/src/database/data-source.ts",
+    "migrate:revert": "tsx node_modules/typeorm/cli.js migration:revert -d apps/api/src/database/data-source.ts",
+    "test": "nx run-many -t test"
+  },
+  "private": true,
+  "devDependencies": {
+    "@nestjs/schematics": "^11.0.0",
+    "@nestjs/testing": "^11.0.0",
+    "@nx/jest": "23.1.0",
+    "@nx/js": "23.1.0",
+    "@nx/nest": "^23.1.0",
+    "@nx/next": "^23.1.0",
+    "@nx/node": "^23.1.0",
+    "@nx/web": "23.1.0",
+    "@nx/webpack": "^23.1.0",
+    "@swc-node/register": "1.11.1",
+    "@swc/cli": "~0.8.1",
+    "@swc/core": "1.15.8",
+    "@swc/helpers": "0.5.18",
+    "@swc/jest": "~0.2.38",
+    "@types/jest": "~30.0.0",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "jest": "~30.3.0",
+    "jest-environment-node": "~30.3.0",
+    "jest-util": "~30.3.0",
+    "nx": "23.1.0",
+    "prettier": "^3.8.1",
+    "ts-jest": "^29.4.7",
+    "ts-node": "10.9.1",
+    "tslib": "^2.3.0",
+    "tsx": "^4.23.1",
+    "typescript": "~6.0.3",
+    "webpack": "^5.101.3",
+    "webpack-cli": "^7.0.0",
+    "webpack-dev-server": "^5.2.1"
+  },
+  "workspaces": [
+    "apps/*",
+    "libs/*"
+  ],
+  "dependencies": {
+    "@nestjs/common": "^11.0.0",
+    "@nestjs/core": "^11.0.0",
+    "@nestjs/platform-express": "^11.0.0",
+    "next": "~16.1.6",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "reflect-metadata": "^0.2.0",
+    "rxjs": "^7.8.0"
+  }
+}

@@ -33,3 +33,9 @@ localstack/
 # Never commit real statements
 *.pdf
 !corpus/**/*.pdf
+
+# Next.js
+.next
+out
+
+test-output
