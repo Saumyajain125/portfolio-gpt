@@ -44,6 +44,7 @@ hybrid document retrieval, with an automated evaluation harness proving accuracy
 | [docs/AGENT-TOOLS.md](docs/AGENT-TOOLS.md) | Six tool specs, schemas, system prompt, loop guards |
 | [docs/API-SPEC.md](docs/API-SPEC.md) | HTTP surface, SSE event contract, error codes |
 | [docs/EVALUATION.md](docs/EVALUATION.md) | Golden dataset format, graders, metrics, CI gate |
+| [docs/GUARDRAILS.md](docs/GUARDRAILS.md) | Four-layer guardrail policy + monitoring stack, with enforcement status |
 | [docs/IMPLEMENTATION-PLAN.md](docs/IMPLEMENTATION-PLAN.md) | Phase-by-phase task checklist with exit criteria |
 
 ## Conventions

@@ -59,6 +59,10 @@ twenty are authored in Phase 4 against the frozen portfolio.
 | Faithfulness | 1–5 judge: every claim supported by supplied tool results; **sampled**, different provider than agent | Yes |
 | Refusal | Classifier: declines AND constructively redirects | Yes (small model) |
 
+The numeric grader's `extractNumbers` is shared with the runtime numeric
+provenance checker (L4a in [GUARDRAILS.md](GUARDRAILS.md)) — one extractor, used
+offline in CI and online per turn.
+
 ## Metrics & targets (README scorecard)
 
 | Metric | Definition | Target |

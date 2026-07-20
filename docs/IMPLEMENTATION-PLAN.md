@@ -6,6 +6,10 @@
 >
 > Sequencing rationale (§19.2): the agent loop lands **before** retrieval — the
 > project is demonstrable from the end of Phase 2 onward.
+>
+> Safety/monitoring work folds into these phases per its own build-order table in
+> [GUARDRAILS.md](GUARDRAILS.md) (L2 in Phase 2, L3 in Phase 3, provenance + PII +
+> refusal evals in Phase 4, rate limits in Phase 5).
 
 ## Phase 0 — Walking skeleton (Day 1)
 
