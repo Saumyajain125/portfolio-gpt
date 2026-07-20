@@ -1,6 +1,8 @@
 {
   "compilerOptions": {
     "composite": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
     "declarationMap": true,
     "emitDeclarationOnly": true,
     "importHelpers": true,

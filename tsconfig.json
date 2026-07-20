@@ -13,5 +13,8 @@
       "path": "./libs/shared"
     }
   ],
-  "compilerOptions": {}
+  "compilerOptions": {
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
 }

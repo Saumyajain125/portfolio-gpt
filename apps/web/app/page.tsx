@@ -1,4 +1,5 @@
 import { Chat } from '../components/chat';
+import { Upload } from '../components/upload';
 
 export default function Home() {
   return (
@@ -12,6 +13,7 @@ export default function Home() {
           </p>
         </div>
       </header>
+      <Upload />
       <Chat />
       <footer className="border-t border-zinc-800 px-4 py-2 text-center text-xs text-zinc-500">
         PortfolioGPT is an analysis tool, not an investment adviser.

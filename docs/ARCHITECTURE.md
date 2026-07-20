@@ -84,8 +84,11 @@ is here (Appendix B).
 | AD-6 | SSE, not websockets | Accepted |
 | AD-7 | Next.js 16 / NestJS 11 (current stable at build time) instead of the PRD's Next 15 — same App Router + DI surface, no design impact | Accepted |
 | AD-8 | Stub LLM provider selected via `LLM_PROVIDER=stub` (also the fallback when no API key) so the skeleton, loop tests, and CI run keyless | Accepted |
-| AD-9 | MinIO stands in for S3 locally (docker-compose); real S3 with lifecycle rules in deploy | Accepted |
-| AD-10 | *(new decisions made during the build get logged here)* | — |
+| AD-9 | MinIO stands in for S3 locally (docker-compose); real S3 with lifecycle rules in deploy. SSE-S3 applied only against real S3 (MinIO has no KMS) | Accepted |
+| AD-10 | Parse consumer runs inline in the API for dev (`RUN_WORKER_INLINE`); separate `worker.ts` entrypoint for prod. `webpack-node-externals` keeps node_modules unbundled (pdfjs/typeorm/bullmq are ESM/native) | Accepted |
+| AD-11 | pdfjs (`legacy` ESM build, dynamic import) for password-protected PDF text extraction; parser consumes a `PdfText` port so extractors unit-test without a real PDF | Accepted |
+| AD-12 | tsx scripts (migrate/seed/worker) pinned to `apps/api/tsconfig.app.json` via `TSX_TSCONFIG_PATH` so esbuild uses legacy decorators TypeORM needs | Accepted |
+| AD-13 | *(new decisions made during the build get logged here)* | — |
 
 ## Runtime notes
 

@@ -5,8 +5,11 @@
   "scripts": {
     "dev:api": "nx serve api",
     "dev:web": "nx dev web",
-    "migrate": "tsx node_modules/typeorm/cli.js migration:run -d apps/api/src/database/data-source.ts",
-    "migrate:revert": "tsx node_modules/typeorm/cli.js migration:revert -d apps/api/src/database/data-source.ts",
+    "migrate": "TSX_TSCONFIG_PATH=apps/api/tsconfig.app.json tsx node_modules/typeorm/cli.js migration:run -d apps/api/src/database/data-source.ts",
+    "migrate:revert": "TSX_TSCONFIG_PATH=apps/api/tsconfig.app.json tsx node_modules/typeorm/cli.js migration:revert -d apps/api/src/database/data-source.ts",
+    "seed:schemes": "TSX_TSCONFIG_PATH=apps/api/tsconfig.app.json tsx apps/api/src/database/seed/seed-schemes.ts",
+    "fixture:cams": "TSX_TSCONFIG_PATH=apps/api/tsconfig.app.json tsx apps/api/src/parser/__fixtures__/generate-cams-fixture.ts",
+    "dev:worker": "RUN_WORKER_INLINE=false TSX_TSCONFIG_PATH=apps/api/tsconfig.app.json tsx watch apps/api/src/worker.ts",
     "test": "nx run-many -t test"
   },
   "private": true,
