@@ -18,6 +18,7 @@ export class GetTransactionsTool
   implements ToolDefinition<GetTransactionsInput, GetTransactionsResult>
 {
   readonly name = 'get_transactions' as const;
+  readonly sideEffect = 'none' as const;
   readonly schema = getTransactionsInput;
 
   constructor(

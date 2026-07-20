@@ -1,24 +1,30 @@
 import { z } from 'zod';
+import { TOOL_SCHEMAS, toolJsonSchema, type ToolName } from 'shared';
 import { ToolRegistry } from './tool-registry.service';
-import type { ToolDefinition } from './tool.types';
+import type { ToolDefinition, ToolSideEffect } from './tool.types';
+
+const fakeLogger = { error: () => {}, warn: () => {} } as never;
+const ctx = { userId: 'u-1', conversationId: 'c-1', traceId: 't-1' };
 
 function fakeTool(
   name: string,
   schema: z.ZodType,
   handler: ToolDefinition['handler'],
+  sideEffect: ToolSideEffect = 'none',
 ): ToolDefinition {
-  return { name: name as ToolDefinition['name'], schema, handler };
+  return { name: name as ToolDefinition['name'], sideEffect, schema, handler };
 }
 
 /** Build a registry from fake tools (no DB) to exercise dispatch guards. */
 function buildRegistry(overrides: Partial<Record<string, ToolDefinition>> = {}) {
-  const noop = fakeTool('noop', z.object({}), async () => ({}));
+  const noop = fakeTool('search_documents', z.object({}), async () => ({}));
   const holdings =
     overrides.get_holdings ??
     fakeTool('get_holdings', z.object({ required: z.string() }), async () => ({
       ok: 1,
     }));
   return new ToolRegistry(
+    fakeLogger,
     holdings as never,
     fakeTool('get_transactions', z.object({}), async () => ({})) as never,
     fakeTool('calculate_xirr', z.object({}), async () => ({})) as never,
@@ -29,8 +35,6 @@ function buildRegistry(overrides: Partial<Record<string, ToolDefinition>> = {}) 
 }
 
 describe('ToolRegistry.dispatch', () => {
-  const ctx = { userId: 'u-1' };
-
   it('returns a typed error for invalid args instead of throwing (Guard 1)', async () => {
     const registry = buildRegistry();
     const out = await registry.dispatch('get_holdings', {}, ctx);
@@ -55,17 +59,24 @@ describe('ToolRegistry.dispatch', () => {
 
   it('converts a thrown handler error into a typed tool error', async () => {
     const registry = buildRegistry({
-      search_documents: {
-        name: 'search_documents',
-        schema: z.object({}),
-        handler: async () => {
-          throw new Error('boom');
-        },
-      },
+      search_documents: fakeTool('search_documents', z.object({}), async () => {
+        throw new Error('boom');
+      }),
     });
     const out = await registry.dispatch('search_documents', {}, ctx);
     expect(out.ok).toBe(false);
     expect(out.errorCode).toBe('TOOL_ERROR');
+  });
+
+  it('denies and counts a dispatch with no session userId (Guard 2 tripwire)', async () => {
+    const registry = buildRegistry();
+    const out = await registry.dispatch('get_holdings', { required: 'x' }, {
+      ...ctx,
+      userId: '',
+    });
+    expect(out.ok).toBe(false);
+    expect(out.errorCode).toBe('SCOPING_VIOLATION');
+    expect(registry.scopingViolationCount).toBe(1);
   });
 
   it('exposes provider specs for all six tools', () => {
@@ -73,5 +84,31 @@ describe('ToolRegistry.dispatch', () => {
     const specs = registry.specs();
     expect(specs).toHaveLength(6);
     expect(specs.every((s) => s.description.length > 0 && s.inputSchema)).toBe(true);
+  });
+});
+
+describe('ToolRegistry read-only assertion (GUARDRAILS L2 #3)', () => {
+  it('fails to construct if any tool declares a side effect', () => {
+    expect(() =>
+      buildRegistry({
+        search_documents: fakeTool(
+          'search_documents',
+          z.object({}),
+          async () => ({}),
+          'write',
+        ),
+      }),
+    ).toThrow(/read-only/i);
+  });
+});
+
+describe('tool schemas expose no caller identity (acceptance criterion)', () => {
+  it('no tool input schema has a user/account parameter', () => {
+    const forbidden = /^(user|user_id|userid|account|account_id|owner)$/i;
+    for (const name of Object.keys(TOOL_SCHEMAS) as ToolName[]) {
+      const schema = toolJsonSchema(name) as { properties?: Record<string, unknown> };
+      const props = Object.keys(schema.properties ?? {});
+      expect(props.filter((p) => forbidden.test(p))).toEqual([]);
+    }
   });
 });

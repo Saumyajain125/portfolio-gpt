@@ -22,6 +22,7 @@ export class GetAssetAllocationTool
   implements ToolDefinition<GetAssetAllocationInput, GetAssetAllocationResult>
 {
   readonly name = 'get_asset_allocation' as const;
+  readonly sideEffect = 'none' as const;
   readonly schema = getAssetAllocationInput;
 
   constructor(

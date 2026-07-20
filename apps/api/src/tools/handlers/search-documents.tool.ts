@@ -16,6 +16,7 @@ export class SearchDocumentsTool
   implements ToolDefinition<SearchDocumentsInput, SearchDocumentsResult>
 {
   readonly name = 'search_documents' as const;
+  readonly sideEffect = 'none' as const;
   readonly schema = searchDocumentsInput;
 
   handler = async (

@@ -20,6 +20,7 @@ export class CalculateXirrTool
   implements ToolDefinition<CalculateXirrInput, CalculateXirrResult>
 {
   readonly name = 'calculate_xirr' as const;
+  readonly sideEffect = 'none' as const;
   readonly schema = calculateXirrInput;
 
   constructor(@InjectDataSource() private readonly db: DataSource) {}

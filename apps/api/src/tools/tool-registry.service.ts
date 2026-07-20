@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { Logger } from 'nestjs-pino';
 import {
   TOOL_SCHEMAS,
   toolJsonSchema,
@@ -18,20 +19,26 @@ export interface ToolDispatchResult {
   /** JSON-serialisable payload returned to the model as the tool result. */
   result: unknown;
   /** Present when ok=false — a typed error the model can self-correct from. */
-  errorCode?: 'INVALID_ARGS' | 'TOOL_ERROR' | 'UNKNOWN_TOOL';
+  errorCode?: 'INVALID_ARGS' | 'TOOL_ERROR' | 'UNKNOWN_TOOL' | 'SCOPING_VIOLATION';
 }
 
 /**
  * Owns the six tools: exposes provider specs and dispatches calls. Dispatch is
- * where Guard 1 (Zod arg validation → typed error as tool result) and Guard 2
- * (ownership scoping — ctx.userId is bound by the caller from the session, never
- * from model args) are enforced. AD-1 / FR-12 / FR-13.
+ * where the tool-boundary guardrails live (GUARDRAILS.md L2):
+ *   - Guard 1: Zod arg validation → typed tool result, never a 500 (FR-12).
+ *   - Guard 2: ownership scoping — ctx.userId is bound by the caller from the
+ *     session, never from model args (FR-13); a missing userId is a security
+ *     event, denied and counted.
+ *   - Read-only registry: asserted at construction so it cannot regress.
  */
 @Injectable()
 export class ToolRegistry {
   private readonly tools = new Map<ToolName, ToolDefinition>();
+  /** Count of scoping violations — should stay 0; surfaced for metrics/alerts. */
+  private scopingViolations = 0;
 
   constructor(
+    private readonly logger: Logger,
     getHoldings: GetHoldingsTool,
     getTransactions: GetTransactionsTool,
     calculateXirr: CalculateXirrTool,
@@ -39,16 +46,26 @@ export class ToolRegistry {
     compareFunds: CompareFundsTool,
     searchDocuments: SearchDocumentsTool,
   ) {
-    for (const tool of [
+    const all = [
       getHoldings,
       getTransactions,
       calculateXirr,
       getAssetAllocation,
       compareFunds,
       searchDocuments,
-    ] as ToolDefinition[]) {
-      this.tools.set(tool.name, tool);
+    ] as ToolDefinition[];
+
+    // Read-only registry assertion (GUARDRAILS.md L2 #3): fail boot if any tool
+    // declares a side effect. Caps injection blast radius at "wrong answer".
+    const sideEffecting = all.filter((t) => t.sideEffect !== 'none');
+    if (sideEffecting.length > 0) {
+      throw new Error(
+        `Tool registry must remain read-only (GUARDRAILS.md L2): ` +
+          `${sideEffecting.map((t) => `${t.name}=${t.sideEffect}`).join(', ')}`,
+      );
     }
+
+    for (const tool of all) this.tools.set(tool.name, tool);
   }
 
   /** Tool definitions for the provider (name, routing description, JSON Schema). */
@@ -60,11 +77,31 @@ export class ToolRegistry {
     }));
   }
 
+  get scopingViolationCount(): number {
+    return this.scopingViolations;
+  }
+
   async dispatch(
     name: string,
     rawArgs: unknown,
     ctx: ToolContext,
   ): Promise<ToolDispatchResult> {
+    // Guard 2 tripwire — no tool may run without a session-bound userId. This
+    // should be structurally impossible (the loop binds it); if it ever fires,
+    // it's a security event, not a normal error.
+    if (!ctx.userId) {
+      this.scopingViolations++;
+      this.logger.error(
+        { traceId: ctx.traceId, tool: name, event: 'scoping_violation' },
+        'tool dispatch denied: missing session userId',
+      );
+      return {
+        ok: false,
+        errorCode: 'SCOPING_VIOLATION',
+        result: { error: 'Request could not be scoped to a user.' },
+      };
+    }
+
     const tool = this.tools.get(name as ToolName);
     if (!tool) {
       return {
@@ -90,12 +127,14 @@ export class ToolRegistry {
       };
     }
 
-    // Guard 2 — ctx (userId) is bound by the caller; handlers scope every query
-    // to it. Model-supplied args can filter but never widen ownership.
     try {
       const result = await tool.handler(parsed.data, ctx);
       return { ok: true, result };
     } catch (err) {
+      this.logger.warn(
+        { traceId: ctx.traceId, tool: name, err },
+        'tool execution failed',
+      );
       return {
         ok: false,
         errorCode: 'TOOL_ERROR',

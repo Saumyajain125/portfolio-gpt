@@ -61,8 +61,15 @@ export class ChatController {
         this.portfolio.summary(user.id),
       ]);
 
+      const traceId =
+        ((req as { id?: string }).id ??
+          (req.headers['x-request-id'] as string)) ||
+        conversationId;
+
       const result = await this.agent.run({
         userId: user.id,
+        conversationId,
+        traceId,
         question: parsed.data.message,
         history,
         asOf: summary.asOf,

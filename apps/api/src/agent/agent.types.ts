@@ -29,6 +29,9 @@ export interface AgentRunResult {
 
 export interface AgentRunOptions {
   userId: string;
+  conversationId: string;
+  /** Request correlation id, threaded into the tool context for trace/security logs. */
+  traceId: string;
   question: string;
   /** Prior provider-format messages (already trimmed to the last N turns). */
   history: ProviderMessage[];

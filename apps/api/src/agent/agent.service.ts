@@ -35,7 +35,11 @@ export class AgentService {
   async run(opts: AgentRunOptions): Promise<AgentRunResult> {
     const system = systemPrompt(opts.asOf);
     const specs = this.tools.specs();
-    const ctx = { userId: opts.userId };
+    const ctx = {
+      userId: opts.userId,
+      conversationId: opts.conversationId,
+      traceId: opts.traceId,
+    };
 
     const userMessage: ProviderMessage = { role: 'user', content: opts.question };
     const messages: ProviderMessage[] = [...opts.history, userMessage];

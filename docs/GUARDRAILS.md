@@ -28,8 +28,8 @@ in this order, not numerical order:
 | Session-bound `userId`, never from model args | L2 | ✅ done | `tools/tool.types.ts`, handlers |
 | Zod validation → typed `tool_result` error | L2 | ✅ done | `tools/tool-registry.service.ts` (Guard 1) |
 | Result caps (200 txn rows; retrieval top-k) | L2 | ✅ txn / ⏳ retrieval | `get-transactions.tool.ts` |
-| Read-only registry **boot assertion** | L2 | ⏳ pending | — |
-| Scoping-violation security event | L2 | ⏳ pending | — |
+| Read-only registry **boot assertion** | L2 | ✅ done | `tool-registry.service.ts` (ctor) |
+| Scoping-violation security event | L2 | ✅ done | `tool-registry.service.ts` (dispatch tripwire) |
 | Per-mode tool allowlist (demo) | L2 | ⏳ P5 | — |
 | Pino redaction (PAN/folio/email/password) | monitor | ✅ done | `config/infra.ts` |
 | `tool_calls` persistence + SSE trace | monitor | ✅ done | `conversation.service.ts`, `chat/sse.ts` |
@@ -53,14 +53,14 @@ layer.
 1. **Session-bound identity.** `userId` comes from the session via a context
    object passed to every handler; never read from model arguments, and no tool
    schema exposes a user/account parameter. Cross-user access is structurally
-   impossible, not prompt-discouraged. *(Built. Extend `ToolContext` with
-   `conversationId`/`traceId` when tracing lands.)*
+   impossible, not prompt-discouraged. *(Built.)*
 
    ```ts
    // tools/tool.types.ts — bound by the loop, not the model
    export interface ToolContext {
-     userId: string; // from session, never from tool args
-     // conversationId, traceId — add with OTel wiring
+     userId: string;         // from session, never from tool args
+     conversationId: string;
+     traceId: string;        // request correlation id, for the security log
    }
    ```
 
@@ -69,12 +69,14 @@ layer.
    stream. *(Built — `ToolRegistry.dispatch`, Guard 1.)*
 
 3. **Read-only registry.** No tool may write, send, mutate, or call a
-   side-effecting external API. **To enforce (pending):** add a `sideEffect: 'none'`
-   marker to each `ToolDefinition` and assert at boot so it can't regress:
+   side-effecting external API. Enforced: each `ToolDefinition` carries a
+   `sideEffect` marker and the registry asserts every tool is `'none'` in its
+   constructor, failing boot otherwise. *(Built.)*
 
    ```ts
-   assert(tools.every(t => t.sideEffect === 'none'),
-     'Tool registry must remain read-only — see docs/GUARDRAILS.md L2');
+   // tool-registry.service.ts (constructor)
+   const sideEffecting = all.filter((t) => t.sideEffect !== 'none');
+   if (sideEffecting.length > 0) throw new Error('Tool registry must remain read-only …');
    ```
 
    This is the single most important property in the system: it caps the blast
@@ -87,11 +89,11 @@ layer.
 5. **Tool allowlist per mode.** Demo mode resolves a restricted registry, enforced
    at loop construction, not by instruction. *(Phase 5, with demo mode.)*
 
-6. **Scoping violations are security events.** If a query ever resolves without a
-   `userId` predicate: deny, log at `error` with the trace id, increment a
-   counter. Should never fire; if it does, you want to know within minutes.
-   *(Pending — the predicate is currently always present by construction in the
-   handlers; the explicit tripwire is the addition.)*
+6. **Scoping violations are security events.** If a dispatch ever arrives without
+   a session `userId`, it is denied before any handler runs, logged at `error`
+   with the trace id, and a counter (`scopingViolationCount`) is incremented.
+   Structurally this should never fire — the loop always binds `userId` — so a
+   non-zero count is an alertable anomaly. *(Built — dispatch tripwire.)*
 
 ---
 
@@ -242,7 +244,7 @@ the scorecard."* Cheaper to build, better to defend.
 | Phase | Ship |
 |---|---|
 | **0** | Pino + correlation ids + redaction serializer ✅ |
-| **2** | All of Layer 2, `tool_calls` persistence ✅, `tool_start`/`tool_end` SSE ✅, Langfuse wiring ⏳ |
+| **2** | Layer 2 (session scoping, Guard-1 validation, read-only assertion, scoping tripwire) ✅, `tool_calls` persistence ✅, `tool_start`/`tool_end` SSE ✅, Langfuse wiring ⏳ (needs a collector) |
 | **3** | Layer 3 untrusted-document wrapper + delimiter stripping |
 | **4** | Numeric provenance checker, PII output scan, refusal cases in the eval harness + CI gate |
 | **5** | Rate limiting, per-session caps, hard token ceilings |
@@ -256,9 +258,9 @@ the project, and it covers everything a reviewer actually asks about.
 
 ## Acceptance criteria
 
-- [ ] A tool cannot be invoked with a caller-supplied user identifier — verified by
-      a unit test asserting no tool schema exposes one
-- [ ] Registry read-only assertion runs at boot and fails the process if violated
+- [x] A tool cannot be invoked with a caller-supplied user identifier — verified by
+      a unit test asserting no tool schema exposes one (`tool-registry.spec.ts`)
+- [x] Registry read-only assertion runs at boot and fails the process if violated
 - [x] Malformed tool arguments produce a self-correcting `tool_result`, never a 5xx
 - [ ] Every response passes provenance checking; unmatched numbers are logged and counted
 - [ ] Retrieved chunks are wrapped and delimiter-escaped before prompt assembly

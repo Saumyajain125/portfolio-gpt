@@ -78,6 +78,9 @@ no duplicate rows. 12 parser unit tests green.*
       with forced final answer (FR-14); provider-exact message assembly (in adapter)
 - [x] System prompt v1 (baseline in AGENT-TOOLS.md), refusal rule included (FR-17)
 - [x] Tool trace persisted: messages (provider-format JSONB) + tool_calls rows (16.4)
+- [x] Layer-2 guardrails ([GUARDRAILS.md](GUARDRAILS.md)): read-only registry boot
+      assertion (`sideEffect` marker), scoping-violation tripwire + counter,
+      `ToolContext` trace fields. (Langfuse/OTel deferred — needs a collector.)
 - [x] SSE tool_start/tool_end events → collapsible trace panel in UI (FR-15)
 - [x] Multi-turn context within a session, history trimmed at 10 turns (FR-18)
 - [x] Decision Q-1 confirmed: Claude (AD-14). Keyless dev via a scripted stub

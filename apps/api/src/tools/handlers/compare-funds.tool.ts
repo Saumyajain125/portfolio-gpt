@@ -20,6 +20,7 @@ export class CompareFundsTool
   implements ToolDefinition<CompareFundsInput, CompareFundsResult>
 {
   readonly name = 'compare_funds' as const;
+  readonly sideEffect = 'none' as const;
   readonly schema = compareFundsInput;
 
   constructor(@InjectDataSource() private readonly db: DataSource) {}

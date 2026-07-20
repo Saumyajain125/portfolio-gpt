@@ -14,6 +14,7 @@ import type { ToolContext, ToolDefinition } from '../tool.types';
 @Injectable()
 export class GetHoldingsTool implements ToolDefinition<GetHoldingsInput, GetHoldingsResult> {
   readonly name = 'get_holdings' as const;
+  readonly sideEffect = 'none' as const;
   readonly schema = getHoldingsInput;
 
   constructor(

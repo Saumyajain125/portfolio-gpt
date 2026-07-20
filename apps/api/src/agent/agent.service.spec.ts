@@ -80,6 +80,8 @@ describe('AgentService loop', () => {
 
     const result = await svc.run({
       userId: 'user-1',
+      conversationId: 'conv-1',
+      traceId: 'trace-1',
       question: 'What do I hold?',
       history: [],
       asOf: '2024-03-31',
@@ -115,6 +117,8 @@ describe('AgentService loop', () => {
 
     const result = await svc.run({
       userId: 'u',
+      conversationId: 'conv-1',
+      traceId: 'trace-1',
       question: 'loop forever?',
       history: [],
       asOf: null,
@@ -144,6 +148,8 @@ describe('AgentService loop', () => {
 
     const result = await svc.run({
       userId: 'u',
+      conversationId: 'conv-1',
+      traceId: 'trace-1',
       question: 'x',
       history: [],
       asOf: null,
