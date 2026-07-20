@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import '../config/pg-date';
 import { DataSource } from 'typeorm';
 import {
   Document,

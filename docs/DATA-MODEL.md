@@ -10,8 +10,9 @@
 - Every user-owned table carries `user_id` directly (even when derivable by join)
   so the ownership predicate in every tool query is trivial and auditable.
 - Money/units are `numeric`, never float: units `(18,4)`, currency `(18,2)`, NAV `(12,4)`.
-- `transactions.external_ref` (derived from statement row) is the conflict target
-  for idempotent re-upload (FR-07).
+- `transactions.external_ref` (a `sha1` over user_id + statement-row fields) is the
+  conflict target for idempotent re-upload (FR-07). Including user_id keeps the
+  globally-unique key from colliding across users who upload the same statement.
 - `schemes` is shared reference data — the join point between structured holdings
   and unstructured `doc_chunks`.
 - `messages.content` is JSONB in provider message format for exact eval replay.
@@ -94,7 +95,7 @@ CREATE TABLE transactions (
   amount       numeric(18,2) NOT NULL,   -- signed: outflows negative for XIRR
   units        numeric(18,4),
   nav          numeric(12,4),
-  external_ref text NOT NULL,            -- hash(folio_no, date, type, amount, units)
+  external_ref text NOT NULL,            -- sha1(user_id, folio_no, date, type, amount, units)
   UNIQUE (external_ref)
 );
 CREATE INDEX ON transactions (user_id, scheme_code, txn_date);

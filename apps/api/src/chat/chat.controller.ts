@@ -2,65 +2,88 @@ import {
   BadRequestException,
   Body,
   Controller,
-  Inject,
   Post,
+  Req,
   Res,
 } from '@nestjs/common';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { Logger } from 'nestjs-pino';
 import { chatRequestSchema } from 'shared';
-import {
-  AGENT_PROVIDER,
-  type AgentProvider,
-} from '../agent/providers/provider.interface';
+import { AgentService } from '../agent/agent.service';
+import type { AgentEmitter } from '../agent/agent.types';
+import { ConversationService } from '../conversation/conversation.service';
+import { PortfolioService } from '../portfolio/portfolio.service';
+import { UsersService } from '../users/users.service';
 import { SseStream } from './sse';
 
 /**
- * Phase 0 walking skeleton: streams a model response end to end over SSE.
- * The real agent loop (tools + guards) replaces the provider call in Phase 2;
- * the SSE contract and transport stay exactly as they are here.
+ * The chat entrypoint: resolves the session user, runs the agent loop, streams
+ * the SSE contract, and persists the turn. The loop and tools live elsewhere;
+ * this controller only owns transport and persistence.
  */
-const SKELETON_SYSTEM_PROMPT =
-  'You are PortfolioGPT, an assistant for analysing Indian mutual fund ' +
-  'portfolios. Tools and portfolio data are not wired up yet — say so briefly ' +
-  'if asked about specific holdings. Never give investment advice.';
-
 @Controller('chat')
 export class ChatController {
   constructor(
-    @Inject(AGENT_PROVIDER) private readonly provider: AgentProvider,
+    private readonly agent: AgentService,
+    private readonly conversations: ConversationService,
+    private readonly portfolio: PortfolioService,
+    private readonly users: UsersService,
     private readonly logger: Logger,
   ) {}
 
   @Post()
-  async chat(@Body() body: unknown, @Res() res: Response): Promise<void> {
+  async chat(
+    @Body() body: unknown,
+    @Req() req: Request,
+    @Res({ passthrough: false }) res: Response,
+  ): Promise<void> {
     const parsed = chatRequestSchema.safeParse(body);
-    if (!parsed.success) {
-      throw new BadRequestException(parsed.error.flatten());
-    }
+    if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
+
+    const user = await this.users.resolveFromRequest(req, res);
+    const conversationId = await this.conversations.ensure(
+      parsed.data.conversationId,
+      user.id,
+    );
 
     const sse = new SseStream(res);
+    const emitter: AgentEmitter = {
+      token: (text) => sse.send('token', { text }),
+      toolStart: (id, name, args) =>
+        sse.send('tool_start', { id, name, args: args as Record<string, unknown> }),
+      toolEnd: (id, ms, ok) => sse.send('tool_end', { id, ms, ok }),
+    };
+
     const started = Date.now();
     try {
-      let usage = { inputTokens: 0, outputTokens: 0 };
-      for await (const event of this.provider.stream({
-        system: SKELETON_SYSTEM_PROMPT,
-        messages: [{ role: 'user', content: parsed.data.message }],
-      })) {
-        if (event.type === 'text_delta') {
-          sse.send('token', { text: event.text });
-        } else if (event.type === 'message_end') {
-          usage = event.usage;
-        }
-      }
+      const [history, summary] = await Promise.all([
+        this.conversations.history(conversationId),
+        this.portfolio.summary(user.id),
+      ]);
+
+      const result = await this.agent.run({
+        userId: user.id,
+        question: parsed.data.message,
+        history,
+        asOf: summary.asOf,
+        emitter,
+      });
+
+      await this.conversations.persistTurn(
+        conversationId,
+        result,
+        Date.now() - started,
+      );
+
       sse.send('done', {
-        iterations: 1,
-        inputTokens: usage.inputTokens,
-        outputTokens: usage.outputTokens,
+        conversationId,
+        iterations: result.iterations,
+        inputTokens: result.inputTokens,
+        outputTokens: result.outputTokens,
         ms: Date.now() - started,
       });
     } catch (err) {
-      this.logger.error({ err }, 'chat stream failed');
+      this.logger.error({ err }, 'chat run failed');
       sse.send('error', { code: 'PROVIDER_ERROR', retryable: true });
     } finally {
       sse.end();

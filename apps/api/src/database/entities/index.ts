@@ -6,3 +6,6 @@ export { Folio } from './folio.entity';
 export { Holding } from './holding.entity';
 export { Transaction } from './transaction.entity';
 export type { TxnType } from './transaction.entity';
+export { Conversation } from './conversation.entity';
+export { Message } from './message.entity';
+export { ToolCallRow } from './tool-call.entity';

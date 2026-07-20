@@ -88,7 +88,10 @@ is here (Appendix B).
 | AD-10 | Parse consumer runs inline in the API for dev (`RUN_WORKER_INLINE`); separate `worker.ts` entrypoint for prod. `webpack-node-externals` keeps node_modules unbundled (pdfjs/typeorm/bullmq are ESM/native) | Accepted |
 | AD-11 | pdfjs (`legacy` ESM build, dynamic import) for password-protected PDF text extraction; parser consumes a `PdfText` port so extractors unit-test without a real PDF | Accepted |
 | AD-12 | tsx scripts (migrate/seed/worker) pinned to `apps/api/tsconfig.app.json` via `TSX_TSCONFIG_PATH` so esbuild uses legacy decorators TypeORM needs | Accepted |
-| AD-13 | *(new decisions made during the build get logged here)* | — |
+| AD-14 | **Q-1 resolved: Claude** is the agent provider (tool-use reliability), behind the swappable `AgentProvider` interface. Guard-4 message assembly (`assistantMessage`/`toolResultMessage`) lives in the adapter so the loop stays provider-agnostic | Accepted |
+| AD-15 | Postgres `date` (OID 1082) parsed as a raw string, not a JS Date, so statement dates don't shift across the IST/UTC boundary (`config/pg-date.ts`) | Accepted |
+| AD-16 | `external_ref` idempotency key includes `user_id` — it's globally unique, so two users uploading the same statement must not collide | Accepted |
+| AD-17 | *(new decisions made during the build get logged here)* | — |
 
 ## Runtime notes
 

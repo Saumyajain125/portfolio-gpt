@@ -34,6 +34,7 @@ export interface CitationEvent {
 }
 
 export interface DoneEvent {
+  conversationId: string;
   iterations: number;
   inputTokens: number;
   outputTokens: number;
@@ -60,7 +61,7 @@ export type SseEventPayload = {
   error: ErrorEvent;
 };
 
-export interface SseEvent<N extends SseEventName = SseEventName> {
-  event: N;
-  data: SseEventPayload[N];
-}
+/** Discriminated union: narrowing on `event` narrows `data` to its payload. */
+export type SseEvent = {
+  [N in SseEventName]: { event: N; data: SseEventPayload[N] };
+}[SseEventName];

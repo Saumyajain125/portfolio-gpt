@@ -1,3 +1,4 @@
+import './config/pg-date';
 import { NestFactory } from '@nestjs/core';
 import cookieParser from 'cookie-parser';
 import { Logger } from 'nestjs-pino';

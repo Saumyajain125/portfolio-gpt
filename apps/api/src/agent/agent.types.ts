@@ -1,0 +1,37 @@
+import type { ProviderMessage } from './providers/provider.interface';
+
+/** Sink for streaming events — HTTP SSE in prod, a collector in tests. */
+export interface AgentEmitter {
+  token(text: string): void;
+  toolStart(id: string, name: string, args: unknown): void;
+  toolEnd(id: string, ms: number, ok: boolean): void;
+}
+
+export interface ToolCallRecord {
+  seq: number;
+  name: string;
+  args: unknown;
+  ok: boolean;
+  errorCode?: string;
+  latencyMs: number;
+  resultBytes: number;
+}
+
+export interface AgentRunResult {
+  finalText: string;
+  /** Provider-format messages appended this turn (user question → final answer). */
+  turnMessages: ProviderMessage[];
+  toolCalls: ToolCallRecord[];
+  iterations: number;
+  inputTokens: number;
+  outputTokens: number;
+}
+
+export interface AgentRunOptions {
+  userId: string;
+  question: string;
+  /** Prior provider-format messages (already trimmed to the last N turns). */
+  history: ProviderMessage[];
+  asOf: string | null;
+  emitter: AgentEmitter;
+}

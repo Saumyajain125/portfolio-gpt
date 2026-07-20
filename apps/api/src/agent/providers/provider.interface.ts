@@ -34,9 +34,28 @@ export interface StreamOptions {
   maxTokens?: number;
 }
 
+/** A tool_use the model requested this turn. */
+export interface ToolCall {
+  id: string;
+  name: string;
+  input: unknown;
+}
+
+/** A tool result to feed back to the model. */
+export interface ToolResult {
+  id: string; // pairs with ToolCall.id
+  content: string; // JSON-serialised tool output
+  isError: boolean;
+}
+
 export interface AgentProvider {
   readonly name: string;
   stream(opts: StreamOptions): AsyncIterable<ProviderEvent>;
+
+  // Guard 4 — message assembly stays in the adapter so the loop is provider
+  // agnostic and every appended message is in the provider's exact shape.
+  assistantMessage(text: string, toolCalls: ToolCall[]): ProviderMessage;
+  toolResultMessage(results: ToolResult[]): ProviderMessage;
 }
 
 export const AGENT_PROVIDER = Symbol('AGENT_PROVIDER');

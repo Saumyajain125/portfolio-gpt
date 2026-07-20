@@ -13,14 +13,17 @@ export interface WriteResult {
 }
 
 function externalRef(
+  userId: string,
   folioNo: string,
   date: string,
   type: string,
   amount: number,
   units: number,
 ): string {
+  // Scoped by userId: external_ref is globally unique, so two users uploading the
+  // same statement must not collide. Idempotency is still per-user.
   return createHash('sha1')
-    .update([folioNo, date, type, amount, units].join('|'))
+    .update([userId, folioNo, date, type, amount, units].join('|'))
     .digest('hex');
 }
 
@@ -110,6 +113,7 @@ export class PortfolioWriter {
                 units: txn.units.toFixed(4),
                 nav: txn.nav != null ? txn.nav.toFixed(4) : null,
                 externalRef: externalRef(
+                  userId,
                   folio.folioNo,
                   txn.date,
                   txn.type,

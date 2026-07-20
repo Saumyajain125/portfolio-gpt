@@ -5,6 +5,8 @@ import type {
   ProviderEvent,
   ProviderMessage,
   StreamOptions,
+  ToolCall,
+  ToolResult,
 } from './provider.interface';
 
 @Injectable()
@@ -82,8 +84,29 @@ export class AnthropicProvider implements AgentProvider {
     };
   }
 
-  /** The assistant turn in provider format, for message-array continuation. */
-  static assistantMessageFrom(final: Anthropic.Message): ProviderMessage {
-    return { role: 'assistant', content: final.content };
+  /** Assistant turn as Anthropic content blocks (text first, then tool_use). */
+  assistantMessage(text: string, toolCalls: ToolCall[]): ProviderMessage {
+    const content: Anthropic.ContentBlockParam[] = [];
+    if (text.trim()) content.push({ type: 'text', text });
+    for (const tc of toolCalls) {
+      content.push({
+        type: 'tool_use',
+        id: tc.id,
+        name: tc.name,
+        input: tc.input as Record<string, unknown>,
+      });
+    }
+    return { role: 'assistant', content };
+  }
+
+  /** Tool results go in a user message, each paired to its tool_use by id. */
+  toolResultMessage(results: ToolResult[]): ProviderMessage {
+    const content: Anthropic.ToolResultBlockParam[] = results.map((r) => ({
+      type: 'tool_result',
+      tool_use_id: r.id,
+      content: r.content,
+      is_error: r.isError,
+    }));
+    return { role: 'user', content };
   }
 }

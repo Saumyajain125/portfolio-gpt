@@ -113,6 +113,7 @@
     "@types/cookie-parser": "^1.4.10",
     "@types/multer": "^2.2.0",
     "@types/pdfkit": "^0.17.6",
+    "@types/pg": "^8.20.0",
     "pdfkit": "^0.19.1",
     "webpack-node-externals": "^3.0.0"
   }
