@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { RetrievalModule } from '../retrieval/retrieval.module';
 import { Holding, Scheme, Transaction } from '../database/entities';
 import { CalculateXirrTool } from './handlers/calculate-xirr.tool';
 import { CompareFundsTool } from './handlers/compare-funds.tool';
@@ -10,7 +11,10 @@ import { SearchDocumentsTool } from './handlers/search-documents.tool';
 import { ToolRegistry } from './tool-registry.service';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Holding, Transaction, Scheme])],
+  imports: [
+    TypeOrmModule.forFeature([Holding, Transaction, Scheme]),
+    RetrievalModule,
+  ],
   providers: [
     GetHoldingsTool,
     GetTransactionsTool,

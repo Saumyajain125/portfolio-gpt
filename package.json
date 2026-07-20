@@ -8,7 +8,9 @@
     "migrate": "TSX_TSCONFIG_PATH=apps/api/tsconfig.app.json tsx node_modules/typeorm/cli.js migration:run -d apps/api/src/database/data-source.ts",
     "migrate:revert": "TSX_TSCONFIG_PATH=apps/api/tsconfig.app.json tsx node_modules/typeorm/cli.js migration:revert -d apps/api/src/database/data-source.ts",
     "seed:schemes": "TSX_TSCONFIG_PATH=apps/api/tsconfig.app.json tsx apps/api/src/database/seed/seed-schemes.ts",
+    "seed:corpus": "TSX_TSCONFIG_PATH=apps/api/tsconfig.app.json tsx apps/api/src/database/seed/seed-corpus.ts",
     "fixture:cams": "TSX_TSCONFIG_PATH=apps/api/tsconfig.app.json tsx apps/api/src/parser/__fixtures__/generate-cams-fixture.ts",
+    "corpus:build": "TSX_TSCONFIG_PATH=apps/api/tsconfig.app.json tsx apps/api/src/embedding/corpus/build-corpus.ts corpus",
     "dev:worker": "RUN_WORKER_INLINE=false TSX_TSCONFIG_PATH=apps/api/tsconfig.app.json tsx watch apps/api/src/worker.ts",
     "test": "nx run-many -t test"
   },

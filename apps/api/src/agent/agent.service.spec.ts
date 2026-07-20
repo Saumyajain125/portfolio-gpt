@@ -53,12 +53,14 @@ function collector() {
   const tokens: string[] = [];
   const starts: { name: string; args: unknown }[] = [];
   const ends: { ok: boolean }[] = [];
+  const citations: { docId: string; chunkId: string }[] = [];
   const emitter: AgentEmitter = {
     token: (t) => tokens.push(t),
     toolStart: (_id, name, args) => starts.push({ name, args }),
     toolEnd: (_id, _ms, ok) => ends.push({ ok }),
+    citation: (docId, _page, chunkId) => citations.push({ docId, chunkId }),
   };
-  return { tokens, starts, ends, emitter };
+  return { tokens, starts, ends, citations, emitter };
 }
 
 describe('AgentService loop', () => {

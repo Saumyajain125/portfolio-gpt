@@ -11,10 +11,17 @@ interface ToolTrace {
   ok?: boolean;
 }
 
+interface Citation {
+  docId: string;
+  page: number | null;
+  chunkId: string;
+}
+
 interface Message {
   role: 'user' | 'assistant';
   text: string;
   tools: ToolTrace[];
+  citations: Citation[];
   stats?: string;
   error?: string;
 }
@@ -46,8 +53,8 @@ export function Chat() {
     setStreaming(true);
     setMessages((m) => [
       ...m,
-      { role: 'user', text: message, tools: [] },
-      { role: 'assistant', text: '', tools: [] },
+      { role: 'user', text: message, tools: [], citations: [] },
+      { role: 'assistant', text: '', tools: [], citations: [] },
     ]);
     scrollToBottom();
 
@@ -78,6 +85,18 @@ export function Chat() {
               t.id === data.id ? { ...t, ms: data.ms, ok: data.ok } : t,
             ),
           }));
+        } else if (event === 'citation') {
+          patchLast((m) =>
+            m.citations.some((c) => c.chunkId === data.chunkId)
+              ? m
+              : {
+                  ...m,
+                  citations: [
+                    ...m.citations,
+                    { docId: data.docId, page: data.page, chunkId: data.chunkId },
+                  ],
+                },
+          );
         } else if (event === 'done') {
           setConversationId(data.conversationId);
           patchLast((m) => ({
@@ -130,6 +149,7 @@ export function Chat() {
                     <span className="inline-block h-4 w-2 animate-pulse bg-zinc-400 align-text-bottom" />
                   )}
               </p>
+              {m.citations.length > 0 && <Citations citations={m.citations} />}
               {m.error && <p className="mt-1 text-xs text-red-400">{m.error}</p>}
               {m.stats && <p className="mt-1 text-xs text-zinc-500">{m.stats}</p>}
             </div>
@@ -157,6 +177,26 @@ export function Chat() {
           Send
         </button>
       </form>
+    </div>
+  );
+}
+
+/** Source provenance for document-grounded claims (FR-16, FR-23). */
+function Citations({ citations }: { citations: Citation[] }) {
+  return (
+    <div className="mt-2 border-t border-zinc-700 pt-2">
+      <p className="mb-1 text-xs font-medium text-zinc-400">Sources</p>
+      <ul className="space-y-0.5">
+        {citations.map((c, i) => (
+          <li key={c.chunkId} className="text-xs text-zinc-400">
+            <span className="mr-1 rounded bg-zinc-700 px-1 font-mono text-zinc-300">
+              {i + 1}
+            </span>
+            {c.docId}
+            {c.page != null && <span className="text-zinc-500"> · p.{c.page}</span>}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

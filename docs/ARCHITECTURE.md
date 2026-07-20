@@ -91,7 +91,9 @@ is here (Appendix B).
 | AD-14 | **Q-1 resolved: Claude** is the agent provider (tool-use reliability), behind the swappable `AgentProvider` interface. Guard-4 message assembly (`assistantMessage`/`toolResultMessage`) lives in the adapter so the loop stays provider-agnostic | Accepted |
 | AD-15 | Postgres `date` (OID 1082) parsed as a raw string, not a JS Date, so statement dates don't shift across the IST/UTC boundary (`config/pg-date.ts`) | Accepted |
 | AD-16 | `external_ref` idempotency key includes `user_id` — it's globally unique, so two users uploading the same statement must not collide | Accepted |
-| AD-17 | *(new decisions made during the build get logged here)* | — |
+| AD-17 | Embedding provider behind an interface (like the LLM provider): OpenAI `text-embedding-3-small` in deploy, a deterministic feature-hashing embedder for keyless dev/CI. Both emit 1536-d vectors | Accepted |
+| AD-18 | The corpus is static build-time content, so indexing is a **seed step** (`seed:corpus`) rather than the PRD's per-upload `doc-embed` queue — a queue adds retries/backpressure that static content doesn't need. Reusable `CorpusIndexer` service can be wrapped in a queue later if dynamic per-scheme embedding is added | Accepted |
+| AD-19 | *(new decisions made during the build get logged here)* | — |
 
 ## Runtime notes
 

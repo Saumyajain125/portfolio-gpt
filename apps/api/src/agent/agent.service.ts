@@ -95,6 +95,18 @@ export class AgentService {
         const latencyMs = Date.now() - started;
         opts.emitter.toolEnd(call.id, latencyMs, outcome.ok);
 
+        // Retrieved chunks surface as citations (FR-16/FR-23): provenance for
+        // the sources this answer is grounded in.
+        if (call.name === 'search_documents' && outcome.ok && Array.isArray(outcome.result)) {
+          for (const chunk of outcome.result as {
+            doc_id: string;
+            page_no: number | null;
+            chunk_id: string;
+          }[]) {
+            opts.emitter.citation(chunk.doc_id, chunk.page_no, chunk.chunk_id);
+          }
+        }
+
         const content = JSON.stringify(outcome.result);
         results.push({ id: call.id, content, isError: !outcome.ok });
         toolCallRecords.push({

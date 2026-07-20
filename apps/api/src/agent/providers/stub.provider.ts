@@ -61,6 +61,9 @@ export class StubProvider implements AgentProvider {
   }
 
   private route(q: string): { name: string; input: Record<string, unknown> } {
+    if (/expense ratio|benchmark|mandate|factsheet|document|what does|invest in|objective/.test(q)) {
+      return { name: 'search_documents', input: { query: q } };
+    }
     if (/xirr|return|how (have|did) i|performance/.test(q)) {
       return { name: 'calculate_xirr', input: { scope: 'portfolio' } };
     }

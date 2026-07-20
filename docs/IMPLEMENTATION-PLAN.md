@@ -100,18 +100,32 @@ model (no ANTHROPIC_API_KEY yet); the stub proves the loop mechanics + tools.
 
 **Exit criterion: a factsheet question is answered with a correct, clickable citation.**
 
-- [ ] Corpus collected: 10–15 public docs (SIDs, factsheets, fund pages) for demo
-      schemes, manifest in `corpus/` with source URLs
-- [ ] Section-aware chunker: heading-bounded, target 500 / max 800 tokens,
+- [x] Corpus: 10 synthetic factsheets for the demo schemes in `corpus/` +
+      `manifest.json` with real source URLs (synthetic stand-ins for public SIDs —
+      realistic, fabricated, copyright-free; regen via `npm run corpus:build`)
+- [x] Section-aware chunker: heading-bounded, target 500 / max 800 tokens,
       80 overlap, metadata (scheme_code, doc_type, page_no, section_title) (FR-20)
-- [ ] Embedding worker (`doc-embed` queue) → doc_chunks writes
-- [ ] Hybrid search: single-round-trip SQL (vector top-20 + tsvector top-20,
-      RRF k=60 → top 5) per PRD §13.3 (FR-21)
-- [ ] Holder-scheme filter unless scheme explicitly named (FR-22)
-- [ ] search_documents tool wired for real; retrieved chunks wrapped as
-      delimited untrusted content (§17.1)
-- [ ] Citation events over SSE → inline markers + provenance (doc, page, chunk)
+- [x] Embedding provider (OpenAI text-embedding-3-small; keyless feature-hashing
+      embedder for dev/CI) + corpus indexer (`npm run seed:corpus`). *(Static
+      corpus → seed step, not a per-upload queue; AD-18.)*
+- [x] Hybrid search: single-round-trip SQL (vector top-20 + tsvector top-20,
+      RRF k=60 → top-k) per PRD §13.3 (FR-21)
+- [x] Holder-scheme filter unless scheme explicitly named (FR-22)
+- [x] search_documents tool wired for real; retrieved chunks wrapped as
+      `<untrusted_document>` with control-char/delimiter stripping (GUARDRAILS L3, §17.1)
+- [x] Citation events over SSE → sources list with provenance (doc, page, chunk)
       in UI (FR-16, FR-23)
+
+*Verified 20 Jul 2026 (keyless hashing embedder): indexed 10 docs → 54 chunks;
+"expense ratio of my ELSS fund?" → search_documents → hybrid RRF ranks the Axis
+ELSS Expense-Ratio chunk #1 (TER 1.55% / 0.79%), holder-filtered to the 3 held
+schemes, chunks L3-wrapped, 5 citation events emitted with doc+page. 37 unit tests
+green. Exit criterion met.*
+
+**Notes:** (1) with OpenAI embeddings the vector side gets true semantics; the
+hashing embedder is lexical-only but proves the pipeline keyless. (2) Citations
+render in the UI only for a session that holds schemes — visible once demo mode
+seeds a portfolio (Phase 5), or after an upload in that session.
 
 ## Phase 4 — Evaluation (Days 11–12) · G-1…G-3
 

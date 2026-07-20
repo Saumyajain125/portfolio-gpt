@@ -1,0 +1,85 @@
+{
+  "note": "Synthetic factsheet stand-ins for the demo schemes — realistic but fabricated values, free of copyright. source_url points at the real fund page for provenance.",
+  "documents": [
+    {
+      "doc_id": "factsheet-hdfc-flexicap",
+      "scheme_code": "118955",
+      "doc_type": "FACTSHEET",
+      "title": "HDFC Flexi Cap Fund — Factsheet",
+      "source_url": "https://www.hdfcfund.com/our-products/equity/hdfc-flexi-cap-fund",
+      "file": "factsheets/factsheet-hdfc-flexicap.md"
+    },
+    {
+      "doc_id": "factsheet-ppfas-flexicap",
+      "scheme_code": "122639",
+      "doc_type": "FACTSHEET",
+      "title": "Parag Parikh Flexi Cap Fund — Factsheet",
+      "source_url": "https://amc.ppfas.com/schemes/parag-parikh-flexi-cap-fund/",
+      "file": "factsheets/factsheet-ppfas-flexicap.md"
+    },
+    {
+      "doc_id": "factsheet-axis-elss",
+      "scheme_code": "120503",
+      "doc_type": "FACTSHEET",
+      "title": "Axis ELSS Tax Saver Fund — Factsheet",
+      "source_url": "https://www.axismf.com/mutual-funds/equity-funds/axis-elss-tax-saver-fund",
+      "file": "factsheets/factsheet-axis-elss.md"
+    },
+    {
+      "doc_id": "factsheet-nippon-smallcap",
+      "scheme_code": "118778",
+      "doc_type": "FACTSHEET",
+      "title": "Nippon India Small Cap Fund — Factsheet",
+      "source_url": "https://mf.nipponindiaim.com/funds/equity-funds/nippon-india-small-cap-fund",
+      "file": "factsheets/factsheet-nippon-smallcap.md"
+    },
+    {
+      "doc_id": "factsheet-sbi-smallcap",
+      "scheme_code": "125497",
+      "doc_type": "FACTSHEET",
+      "title": "SBI Small Cap Fund — Factsheet",
+      "source_url": "https://www.sbimf.com/en-us/equity-schemes/sbi-small-cap-fund",
+      "file": "factsheets/factsheet-sbi-smallcap.md"
+    },
+    {
+      "doc_id": "factsheet-mirae-largecap",
+      "scheme_code": "118825",
+      "doc_type": "FACTSHEET",
+      "title": "Mirae Asset Large Cap Fund — Factsheet",
+      "source_url": "https://www.miraeassetmf.co.in/mutual-fund-schemes/equity/mirae-asset-large-cap-fund",
+      "file": "factsheets/factsheet-mirae-largecap.md"
+    },
+    {
+      "doc_id": "factsheet-icici-bluechip",
+      "scheme_code": "120586",
+      "doc_type": "FACTSHEET",
+      "title": "ICICI Prudential Bluechip Fund — Factsheet",
+      "source_url": "https://www.icicipruamc.com/mutual-fund/equity-funds/icici-prudential-bluechip-fund",
+      "file": "factsheets/factsheet-icici-bluechip.md"
+    },
+    {
+      "doc_id": "factsheet-kotak-emerging",
+      "scheme_code": "112090",
+      "doc_type": "FACTSHEET",
+      "title": "Kotak Emerging Equity Fund — Factsheet",
+      "source_url": "https://www.kotakmf.com/mutual-funds/equity-funds/kotak-emerging-equity-fund",
+      "file": "factsheets/factsheet-kotak-emerging.md"
+    },
+    {
+      "doc_id": "factsheet-hdfc-corpbond",
+      "scheme_code": "119063",
+      "doc_type": "FACTSHEET",
+      "title": "HDFC Corporate Bond Fund — Factsheet",
+      "source_url": "https://www.hdfcfund.com/our-products/debt/hdfc-corporate-bond-fund",
+      "file": "factsheets/factsheet-hdfc-corpbond.md"
+    },
+    {
+      "doc_id": "factsheet-uti-nifty50",
+      "scheme_code": "120716",
+      "doc_type": "FACTSHEET",
+      "title": "UTI Nifty 50 Index Fund — Factsheet",
+      "source_url": "https://www.utimf.com/schemes/equity/uti-nifty-50-index-fund",
+      "file": "factsheets/factsheet-uti-nifty50.md"
+    }
+  ]
+}

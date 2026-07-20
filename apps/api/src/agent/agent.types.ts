@@ -5,6 +5,7 @@ export interface AgentEmitter {
   token(text: string): void;
   toolStart(id: string, name: string, args: unknown): void;
   toolEnd(id: string, ms: number, ok: boolean): void;
+  citation(docId: string, page: number | null, chunkId: string): void;
 }
 
 export interface ToolCallRecord {

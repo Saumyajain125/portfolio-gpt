@@ -52,6 +52,8 @@ export class ChatController {
       toolStart: (id, name, args) =>
         sse.send('tool_start', { id, name, args: args as Record<string, unknown> }),
       toolEnd: (id, ms, ok) => sse.send('tool_end', { id, ms, ok }),
+      citation: (docId, page, chunkId) =>
+        sse.send('citation', { docId, page, chunkId }),
     };
 
     const started = Date.now();
