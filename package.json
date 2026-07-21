@@ -11,6 +11,9 @@
     "seed:corpus": "TSX_TSCONFIG_PATH=apps/api/tsconfig.app.json tsx apps/api/src/database/seed/seed-corpus.ts",
     "fixture:cams": "TSX_TSCONFIG_PATH=apps/api/tsconfig.app.json tsx apps/api/src/parser/__fixtures__/generate-cams-fixture.ts",
     "corpus:build": "TSX_TSCONFIG_PATH=apps/api/tsconfig.app.json tsx apps/api/src/embedding/corpus/build-corpus.ts corpus",
+    "seed:eval": "TSX_TSCONFIG_PATH=apps/api/tsconfig.app.json tsx eval/seed-eval.ts",
+    "seed:all": "npm run seed:schemes && npm run seed:corpus && npm run seed:eval",
+    "eval": "SWCRC=true node -r @swc-node/register eval/run.ts",
     "dev:worker": "RUN_WORKER_INLINE=false TSX_TSCONFIG_PATH=apps/api/tsconfig.app.json tsx watch apps/api/src/worker.ts",
     "test": "nx run-many -t test"
   },
@@ -46,7 +49,8 @@
     "typescript": "~6.0.3",
     "webpack": "^5.101.3",
     "webpack-cli": "^7.0.0",
-    "webpack-dev-server": "^5.2.1"
+    "webpack-dev-server": "^5.2.1",
+    "yaml": "^2.9.0"
   },
   "workspaces": [
     "apps/*",

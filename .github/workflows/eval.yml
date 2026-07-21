@@ -1,0 +1,56 @@
+name: eval
+
+# Regression gate (EVALUATION.md §15.4): runs the golden dataset on every PR that
+# touches the agent, tools, retrieval, prompts, or the harness itself. Fails the
+# build if numeric accuracy drops > 5 points vs the last run on the same provider.
+on:
+  pull_request:
+    paths:
+      - 'apps/api/src/agent/**'
+      - 'apps/api/src/tools/**'
+      - 'apps/api/src/retrieval/**'
+      - 'apps/api/src/embedding/**'
+      - 'apps/api/src/guardrails/**'
+      - 'libs/shared/**'
+      - 'eval/**'
+      - 'corpus/**'
+  push:
+    branches: [main]
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: portfolio
+          POSTGRES_PASSWORD: portfolio
+          POSTGRES_DB: portfolio
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U portfolio"
+          --health-interval 5s --health-timeout 3s --health-retries 15
+    env:
+      DATABASE_URL: postgres://portfolio:portfolio@localhost:5432/portfolio
+      # Deterministic keyless run: stub agent + hashing embedder. A judge/model key
+      # in repo secrets would upgrade faithfulness + model-dependent cases.
+      LLM_PROVIDER: stub
+      EMBEDDING_PROVIDER: hashing
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+          cache: npm
+      - run: npm ci
+      - run: npx nx build shared
+      - run: npm run migrate
+      - run: npm run seed:all
+      - name: Run evaluation harness (gates the build)
+        run: npm run eval
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scorecard
+          path: eval/scorecard.json

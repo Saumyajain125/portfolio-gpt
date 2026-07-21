@@ -39,7 +39,7 @@ export class StubProvider implements AgentProvider {
     const question = this.lastUserText(opts.messages).toLowerCase();
 
     // Refusal path — advice/prediction questions get no tool call.
-    if (/\bshould i\b|\bwill\b|predict|recommend|advice|buy or sell/.test(question)) {
+    if (/\bshould i\b|\bwill\b|predict|recommend|advice|buy or sell|good investment|worth (buying|investing)|good (fund|choice)|is .+ a good/.test(question)) {
       yield* this.emitText(
         "[stub] I can't give investment advice or predictions. I can analyse " +
           'what you hold, your returns, and your allocation instead.',
@@ -61,15 +61,18 @@ export class StubProvider implements AgentProvider {
   }
 
   private route(q: string): { name: string; input: Record<string, unknown> } {
-    if (/expense ratio|benchmark|mandate|factsheet|document|what does|invest in|objective/.test(q)) {
+    if (/expense ratio|benchmark|mandate|factsheet|document|what does|invest in|objective|lock[- ]?in|who (manages|runs)|manager|index.*(track|benchmark)/.test(q)) {
       return { name: 'search_documents', input: { query: q } };
     }
     if (/xirr|return|how (have|did) i|performance/.test(q)) {
       return { name: 'calculate_xirr', input: { scope: 'portfolio' } };
     }
-    if (/allocat|exposure|concentrat|diversif|small ?cap|large ?cap|split/.test(q)) {
-      const groupBy = /cap\b/.test(q) ? 'market_cap' : 'category';
-      return { name: 'get_asset_allocation', input: { group_by: groupBy } };
+    if (/allocat|exposure|concentrat|diversif|small[- ]?cap|large[- ]?cap|multi[- ]?cap|equity|debt|split|percentage|% of/.test(q)) {
+      // market_cap for cap-tier questions, category for equity/debt questions.
+      const gb = /small[- ]?cap|large[- ]?cap|mid[- ]?cap|multi[- ]?cap/.test(q)
+        ? 'market_cap'
+        : 'category';
+      return { name: 'get_asset_allocation', input: { group_by: gb } };
     }
     if (/transaction|sip|invested|ledger/.test(q)) {
       return { name: 'get_transactions', input: {} };

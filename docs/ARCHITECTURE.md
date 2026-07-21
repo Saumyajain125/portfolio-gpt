@@ -93,7 +93,8 @@ is here (Appendix B).
 | AD-16 | `external_ref` idempotency key includes `user_id` — it's globally unique, so two users uploading the same statement must not collide | Accepted |
 | AD-17 | Embedding provider behind an interface (like the LLM provider): OpenAI `text-embedding-3-small` in deploy, a deterministic feature-hashing embedder for keyless dev/CI. Both emit 1536-d vectors | Accepted |
 | AD-18 | The corpus is static build-time content, so indexing is a **seed step** (`seed:corpus`) rather than the PRD's per-upload `doc-embed` queue — a queue adds retries/backpressure that static content doesn't need. Reusable `CorpusIndexer` service can be wrapped in a queue later if dynamic per-scheme embedding is added | Accepted |
-| AD-19 | *(new decisions made during the build get logged here)* | — |
+| AD-20 | The eval harness runs the agent **in-process** via `@swc-node/register` (`.swcrc`), not tsx — esbuild doesn't emit the `design:paramtypes` metadata NestJS type-based DI needs, but SWC does. Gives the harness direct access to tool results for provenance/faithfulness without an HTTP round-trip | Accepted |
+| AD-21 | *(new decisions made during the build get logged here)* | — |
 
 ## Runtime notes
 

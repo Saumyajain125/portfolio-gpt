@@ -33,9 +33,9 @@ in this order, not numerical order:
 | Per-mode tool allowlist (demo) | L2 | ⏳ P5 | — |
 | Pino redaction (PAN/folio/email/password) | monitor | ✅ done | `config/infra.ts` |
 | `tool_calls` persistence + SSE trace | monitor | ✅ done | `conversation.service.ts`, `chat/sse.ts` |
-| Numeric provenance checker | L4 | ⏳ P4 | — |
-| Streaming PII output scan | L4 | ⏳ P4 | — |
-| Refusal enforcement (prompt/eval/UI) | L4 | 🟡 prompt+UI done, eval P4 | `system-prompt.ts`, UI |
+| Numeric provenance checker | L4 | ✅ done | `guardrails/provenance.ts` (in loop) |
+| Streaming PII output scan | L4 | ✅ done | `guardrails/pii.ts` (in loop) |
+| Refusal enforcement (prompt/eval/UI) | L4 | ✅ done | `system-prompt.ts` + `eval/cases.yaml` + UI |
 | Untrusted-document wrapping + escaping | L3 | ✅ done | `retrieval/untrusted.ts`, `system-prompt.ts` |
 | Input length cap (2000) | L1 | ✅ done | `libs/shared` `chatRequestSchema` |
 | Iteration cap (8) | L1/L2 | ✅ done | `agent.service.ts` `MAX_ITERATIONS` |
@@ -99,7 +99,7 @@ layer.
 
 ## Layer 4 — Output guardrails
 
-### 4a. Numeric provenance checker (the differentiated one) — Phase 4
+### 4a. Numeric provenance checker (the differentiated one) — *built*
 
 Post-model, pre-stream: extract every number in the response and verify each
 appears in some tool result from this turn, within rounding tolerance. An
@@ -117,21 +117,19 @@ export function checkProvenance(answer: string, toolResults: unknown[]) {
 }
 ```
 
-Handling: log every unmatched number with the trace id, surface a "this figure
-could not be verified" marker in the UI, increment the hallucination counter. Do
-**not** silently block — a blocked stream teaches you nothing.
+Handling: log every unmatched number with the trace id, increment the counter. Do
+**not** silently block — a blocked stream teaches you nothing. *(Built —
+`guardrails/provenance.ts`, run post-answer in the loop; `extractNumbers` lives in
+`libs/shared` and is imported by both this checker and the eval numeric grader, so
+offline and online agree. Ignore-list — years, bare small integers — is in
+`extractNumbers`. UI "unverified" marker is a follow-up.)*
 
-Share `extractNumbers` with the eval harness's numeric grader (see
-[EVALUATION.md](EVALUATION.md)); building both together costs ~60% of building
-them separately. **Ignore-list:** years, percentages that appear in the system
-prompt, and list ordinals — or you drown in false positives.
+### 4b. Streaming-safe PII scan — *built*
 
-### 4b. Streaming-safe PII scan — Phase 4
-
-Buffer the first ~200 characters before the first flush; regex-scan the
-accumulating buffer for PAN (`[A-Z]{5}[0-9]{4}[A-Z]`), folio numbers, and emails.
-Redact on emit. Keep the buffer small — anything larger destroys the
-time-to-first-token target (NFR-01, < 1.5 s p95).
+Regex-scan the token stream for PAN (`[A-Z]{5}[0-9]{4}[A-Z]`), folio numbers, and
+emails; redact on emit. A small trailing buffer (24 chars) catches a token split
+across two chunks without delaying time-to-first-token (NFR-01). *(Built —
+`guardrails/pii.ts` `PiiRedactor`, applied in the agent loop's token emit.)*
 
 ### 4c. Refusal enforcement
 
@@ -248,7 +246,7 @@ the scorecard."* Cheaper to build, better to defend.
 | **0** | Pino + correlation ids + redaction serializer ✅ |
 | **2** | Layer 2 (session scoping, Guard-1 validation, read-only assertion, scoping tripwire) ✅, `tool_calls` persistence ✅, `tool_start`/`tool_end` SSE ✅, Langfuse wiring ⏳ (needs a collector) |
 | **3** | Layer 3 untrusted-document wrapper + delimiter stripping ✅ |
-| **4** | Numeric provenance checker, PII output scan, refusal cases in the eval harness + CI gate |
+| **4** | Numeric provenance checker ✅, PII output scan ✅, refusal cases in the eval harness + CI gate ✅ |
 | **5** | Rate limiting, per-session caps, hard token ceilings |
 | **v1.1** | Intent classifier, Prometheus/Grafana, alerting, online eval sampling |
 

@@ -92,3 +92,18 @@ offline in CI and online per turn.
 Any change to the system prompt, a tool description, or the chunking strategy
 lands **with a before/after eval run in the PR description**. This produces the
 measured-improvement stories (PRD §4.2, Appendix C) as a side effect of normal work.
+
+## Status (Phase 4, built)
+
+Implemented in `eval/`: frozen portfolio (`portfolio.ts` + `seed:eval`), 30 cases
+(`cases.yaml`), graders (`graders.ts` + `faithfulness.ts`), runner (`run.ts` →
+`scorecard.json` + `history.jsonl`), CI gate (`.github/workflows/eval.yml`).
+
+- Runs **in-process** via `@swc-node/register` (AD-20), booting the real agent
+  loop against the frozen eval user.
+- **Keyless baseline** (stub agent + hashing embedder): numeric 91.7%, retrieval
+  100%, refusal 100%, tool-selection 83.3%, hallucination 0%. Multi-hop,
+  scheme-scope XIRR, and empty-state are model-dependent; faithfulness needs
+  `JUDGE_API_KEY`.
+- The numeric grader's `extractNumbers` is the same function the runtime numeric
+  provenance guardrail uses (`libs/shared`) — one extractor, offline and online.

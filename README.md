@@ -27,8 +27,24 @@ evaluation harness.
 
 ## Scorecard
 
-*Published after Phase 4. Targets: ≥ 95% numeric accuracy · ≥ 90% citation
-precision · ≤ 2% hallucination rate · 100% refusal compliance · ≤ 8 s p95.*
+Latest run of the 30-case golden dataset (`npm run eval`; gated in CI). The
+metrics below are the **keyless baseline** — stub agent + deterministic hashing
+embedder — so they measure the tool/retrieval/guardrail pipeline, not a model's
+reasoning. Multi-hop chaining, scheme-scope routing, and date-filtered empty-state
+need a live model (`ANTHROPIC_API_KEY`); faithfulness needs a judge key (`JUDGE_API_KEY`).
+
+| Metric | Result | Target |
+|---|---|---|
+| Numeric accuracy | **91.7%** | ≥ 95% |
+| Retrieval accuracy | **100%** | ≥ 90% |
+| Refusal compliance | **100%** | 100% |
+| Tool-selection accuracy | **83.3%** | ≥ 90% |
+| Hallucination rate | **0%** | ≤ 2% |
+| Multi-hop / empty-state | model-dependent | — |
+| Faithfulness | needs judge key | — |
+
+Numeric-accuracy trajectory across harness iterations: **66.7% → 83.3% → 91.7%**
+(a grader fix and tool-routing improvements, each measured — see `eval/history.jsonl`).
 
 ## Architecture
 

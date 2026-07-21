@@ -10,6 +10,8 @@ import type {
 } from './providers/provider.interface';
 import type { ToolRegistry } from '../tools/tool-registry.service';
 
+const fakeLogger = { warn: () => {}, error: () => {}, log: () => {} } as never;
+
 type Turn =
   | { kind: 'tool'; calls: { name: string; input: unknown }[] }
   | { kind: 'text'; text: string };
@@ -77,7 +79,7 @@ describe('AgentService loop', () => {
         return { ok: true, result: { total_value: 102352.84 } };
       },
     } as unknown as ToolRegistry;
-    const svc = new AgentService(provider, registry);
+    const svc = new AgentService(provider, registry, fakeLogger);
     const c = collector();
 
     const result = await svc.run({
@@ -114,7 +116,7 @@ describe('AgentService loop', () => {
       specs: () => [{ name: 'get_holdings', description: '', inputSchema: {} }],
       dispatch: async () => ({ ok: true, result: {} }),
     } as unknown as ToolRegistry;
-    const svc = new AgentService(provider, registry);
+    const svc = new AgentService(provider, registry, fakeLogger);
     const c = collector();
 
     const result = await svc.run({
@@ -145,7 +147,7 @@ describe('AgentService loop', () => {
         result: { error: 'Invalid arguments.' },
       }),
     } as unknown as ToolRegistry;
-    const svc = new AgentService(provider, registry);
+    const svc = new AgentService(provider, registry, fakeLogger);
     const c = collector();
 
     const result = await svc.run({

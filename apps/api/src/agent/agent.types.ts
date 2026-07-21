@@ -23,6 +23,8 @@ export interface AgentRunResult {
   /** Provider-format messages appended this turn (user question → final answer). */
   turnMessages: ProviderMessage[];
   toolCalls: ToolCallRecord[];
+  /** Raw tool result payloads this turn — for provenance/faithfulness checks. */
+  toolResults: string[];
   iterations: number;
   inputTokens: number;
   outputTokens: number;

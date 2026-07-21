@@ -1,4 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { Logger } from 'nestjs-pino';
+import { checkProvenance } from '../guardrails/provenance';
+import { PiiRedactor } from '../guardrails/pii';
 import { ToolRegistry } from '../tools/tool-registry.service';
 import type { AgentRunOptions, AgentRunResult, ToolCallRecord } from './agent.types';
 import {
@@ -27,10 +30,18 @@ export const MAX_ITERATIONS = 8;
  */
 @Injectable()
 export class AgentService {
+  /** Turns whose answer contained a figure absent from tool results (L4a). */
+  private unmatchedFigureTurns = 0;
+
   constructor(
     @Inject(AGENT_PROVIDER) private readonly provider: AgentProvider,
     private readonly tools: ToolRegistry,
+    private readonly logger: Logger,
   ) {}
+
+  get unmatchedFigureCount(): number {
+    return this.unmatchedFigureTurns;
+  }
 
   async run(opts: AgentRunOptions): Promise<AgentRunResult> {
     const system = systemPrompt(opts.asOf);
@@ -40,12 +51,15 @@ export class AgentService {
       conversationId: opts.conversationId,
       traceId: opts.traceId,
     };
+    // L4b: redact any PAN / folio / email before it reaches the client.
+    const redactor = new PiiRedactor();
 
     const userMessage: ProviderMessage = { role: 'user', content: opts.question };
     const messages: ProviderMessage[] = [...opts.history, userMessage];
     const turnMessages: ProviderMessage[] = [userMessage];
 
     const toolCallRecords: ToolCallRecord[] = [];
+    const allToolResults: string[] = [];
     let iterations = 0;
     let inputTokens = 0;
     let outputTokens = 0;
@@ -64,7 +78,8 @@ export class AgentService {
       })) {
         if (ev.type === 'text_delta') {
           text += ev.text;
-          opts.emitter.token(ev.text);
+          const safe = redactor.push(ev.text);
+          if (safe) opts.emitter.token(safe);
         } else if (ev.type === 'tool_use') {
           toolCalls.push({ id: ev.id, name: ev.name, input: ev.input });
         } else if (ev.type === 'message_end') {
@@ -76,6 +91,8 @@ export class AgentService {
       // No tools requested (or none offered) → this is the final answer.
       if (toolCalls.length === 0) {
         finalText = text;
+        const tail = redactor.flush();
+        if (tail) opts.emitter.token(tail);
         const assistant = this.provider.assistantMessage(text, []);
         messages.push(assistant);
         turnMessages.push(assistant);
@@ -108,6 +125,7 @@ export class AgentService {
         }
 
         const content = JSON.stringify(outcome.result);
+        allToolResults.push(content);
         results.push({ id: call.id, content, isError: !outcome.ok });
         toolCallRecords.push({
           seq: toolCallRecords.length,
@@ -126,10 +144,22 @@ export class AgentService {
       iterations++;
     }
 
+    // L4a: numeric provenance — flag any figure in the answer that isn't grounded
+    // in a tool result this turn. Signal only; never blocks (GUARDRAILS.md).
+    const provenance = checkProvenance(finalText, allToolResults);
+    if (provenance.unmatched.length > 0) {
+      this.unmatchedFigureTurns++;
+      this.logger.warn(
+        { traceId: opts.traceId, unmatched: provenance.unmatched },
+        'answer contains figures not found in tool results',
+      );
+    }
+
     return {
       finalText,
       turnMessages,
       toolCalls: toolCallRecords,
+      toolResults: allToolResults,
       iterations,
       inputTokens,
       outputTokens,
