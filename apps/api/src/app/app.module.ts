@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { AgentModule } from '../agent/agent.module';
 import { ChatModule } from '../chat/chat.module';
 import { loggerModule, typeOrmModule } from '../config/infra';
+import { CryptoModule } from '../crypto/crypto.module';
 import { HealthModule } from '../health/health.module';
 import { IngestionModule } from '../ingestion/ingestion.module';
 import { ParseWorkerModule } from '../ingestion/parse-worker.module';
@@ -19,6 +20,7 @@ const inlineWorker =
     loggerModule(),
     typeOrmModule(),
     QueueModule,
+    CryptoModule,
     IngestionModule,
     AgentModule,
     ChatModule,

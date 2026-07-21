@@ -41,6 +41,7 @@ in this order, not numerical order:
 | Iteration cap (8) | L1/L2 | ✅ done | `agent.service.ts` `MAX_ITERATIONS` |
 | Rate limits (per-IP/session), token ceiling | L1 | ⏳ P5 | — |
 | Correlation id per request | monitor | ✅ done | `config/infra.ts` (`x-request-id`) |
+| CAS password masked in transit | privacy | ✅ done | `crypto/` (RSA-OAEP), `web/lib/crypto.ts` |
 | OTel trace per turn / Langfuse | monitor | ⏳ P2→ | — |
 
 ---

@@ -17,6 +17,7 @@ export function loggerModule() {
           'req.headers.authorization',
           'req.headers.cookie',
           'req.body.password',
+          'req.body.passwordEnc',
           'req.body.pan',
           'req.body.email',
         ],

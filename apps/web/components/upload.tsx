@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { PARSE_ERROR_MESSAGES, type DocumentStatus, type ParseErrorCode } from 'shared';
+import { encryptPassword } from '../lib/crypto';
 
 interface StatusResponse {
   status: DocumentStatus;
@@ -37,7 +38,11 @@ export function Upload({ onParsed }: { onParsed?: () => void }) {
 
     const form = new FormData();
     form.append('file', file);
-    form.append('password', password);
+    // Mask the password with the API's public key; fall back to plaintext (TLS
+    // still protects it) only if WebCrypto is unavailable.
+    const encrypted = await encryptPassword(password);
+    if (encrypted) form.append('passwordEnc', encrypted.passwordEnc);
+    else form.append('password', password);
 
     let documentId: string;
     try {

@@ -53,6 +53,8 @@ hybrid document retrieval, with an automated evaluation harness proving accuracy
 - Tool handlers are unit-tested without the model; the agent loop is tested against
   a stubbed provider with scripted tool-use responses.
 - Secrets in `.env` (gitignored); `.env.example` documents every variable.
-- CAS passwords: in-memory for job duration only — never logged, never persisted.
+- CAS passwords: masked in transit (browser encrypts to the API's RSA public key,
+  `GET /api/crypto/public-key`; plaintext accepted as a curl/CI fallback); then
+  in-memory for the job duration only — never logged, never persisted.
 - PAN / folio numbers / emails are redacted from logs by interceptor.
 - Currency rendering: INR, lakh/crore grouping, two decimals.

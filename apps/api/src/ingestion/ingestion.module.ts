@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { CryptoModule } from '../crypto/crypto.module';
 import { Document, Folio, Holding, Transaction } from '../database/entities';
 import { StorageModule } from '../storage/storage.module';
 import { UsersModule } from '../users/users.module';
@@ -12,6 +13,7 @@ import { IngestionService } from './ingestion.service';
     TypeOrmModule.forFeature([Document, Folio, Holding, Transaction]),
     StorageModule,
     UsersModule,
+    CryptoModule,
   ],
   controllers: [IngestionController],
   providers: [IngestionService],

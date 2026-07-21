@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Request, Response } from 'express';
+import { CryptoService } from '../crypto/crypto.service';
 import { UsersService } from '../users/users.service';
 import { IngestionService } from './ingestion.service';
 import { MAX_PDF_BYTES, validatePdfUpload } from './pdf-validation';
@@ -23,6 +24,7 @@ export class IngestionController {
   constructor(
     private readonly ingestion: IngestionService,
     private readonly users: UsersService,
+    private readonly crypto: CryptoService,
   ) {}
 
   @Post()
@@ -35,7 +37,7 @@ export class IngestionController {
     @Res({ passthrough: true }) res: Response,
   ) {
     validatePdfUpload(file);
-    const password = (req.body?.password as string) ?? '';
+    const password = this.resolvePassword(req);
     if (!password) {
       throw new BadRequestException('A statement password is required.');
     }
@@ -46,6 +48,22 @@ export class IngestionController {
     // 202 for a fresh async parse; 200 when an identical upload is reused (FR-07).
     res.status(result.duplicate ? 200 : 202);
     return { documentId: result.documentId, status: result.status };
+  }
+
+  /**
+   * Prefer the RSA-encrypted `passwordEnc` (the browser masks the password before
+   * it touches the wire); fall back to plaintext `password` for curl/CI/tests.
+   */
+  private resolvePassword(req: Request): string {
+    const enc = req.body?.passwordEnc as string | undefined;
+    if (enc) {
+      try {
+        return this.crypto.decryptPassword(enc);
+      } catch {
+        throw new BadRequestException('Could not read the encrypted password.');
+      }
+    }
+    return (req.body?.password as string) ?? '';
   }
 
   @Get(':id')
