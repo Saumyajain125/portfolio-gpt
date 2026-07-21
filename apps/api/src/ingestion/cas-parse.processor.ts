@@ -81,7 +81,13 @@ export class CasParseProcessor extends WorkerHost {
     const attemptsLeft = job.attemptsMade + 1 < (job.opts.attempts ?? 1);
 
     this.logger.warn(
-      { documentId, code, attempt: job.attemptsMade + 1, retriable },
+      {
+        documentId,
+        code,
+        reason: err instanceof Error ? err.message : String(err),
+        attempt: job.attemptsMade + 1,
+        retriable,
+      },
       'CAS parse failed',
     );
 
