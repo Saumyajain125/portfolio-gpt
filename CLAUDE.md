@@ -55,7 +55,8 @@ hybrid document retrieval, with an automated evaluation harness proving accuracy
 | [docs/EVALUATION.md](docs/EVALUATION.md) | Golden dataset format, graders, metrics, CI gate |
 | [docs/GUARDRAILS.md](docs/GUARDRAILS.md) | Four-layer guardrail policy + monitoring stack, with enforcement status |
 | [docs/IMPLEMENTATION-PLAN.md](docs/IMPLEMENTATION-PLAN.md) | Phase-by-phase task checklist with exit criteria |
-| [docs/AWS-BEDROCK.md](docs/AWS-BEDROCK.md) | Running on Claude via Amazon Bedrock: model access, IAM, credentials, embedding-dimension migration, surrounding AWS infra |
+| [docs/AWS-BEDROCK.md](docs/AWS-BEDROCK.md) | Running on Claude via Amazon Bedrock: model access, IAM, credentials, embedding-dimension migration |
+| [docs/AWS-DEPLOYMENT.md](docs/AWS-DEPLOYMENT.md) | Deployment runbook: RDS/ElastiCache/S3, secrets, ECS services, SSE-safe ALB settings, migrate + seed, verification |
 
 ## Conventions
 
