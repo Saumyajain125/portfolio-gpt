@@ -25,6 +25,17 @@ tmp/
 *.pem
 *.key
 
+# Terraform. State is a credentials file in practice: resource attributes,
+# including generated passwords, are stored in the clear.
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+*_override.tf
+
 # Test & eval outputs
 coverage/
 eval/scorecard.json
