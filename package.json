@@ -15,7 +15,9 @@
     "seed:all": "npm run seed:schemes && npm run seed:corpus && npm run seed:eval",
     "eval": "SWCRC=true node -r @swc-node/register eval/run.ts",
     "dev:worker": "RUN_WORKER_INLINE=false TSX_TSCONFIG_PATH=apps/api/tsconfig.app.json tsx watch apps/api/src/worker.ts",
-    "test": "nx run-many -t test"
+    "test": "nx run-many -t test",
+    "fixture:scenarios": "TSX_TSCONFIG_PATH=apps/api/tsconfig.app.json tsx apps/api/src/parser/__fixtures__/generate-cas-scenarios.ts",
+    "verify:cas": "TSX_TSCONFIG_PATH=apps/api/tsconfig.app.json tsx apps/api/src/parser/__fixtures__/verify-cas-scenarios.ts"
   },
   "private": true,
   "devDependencies": {
