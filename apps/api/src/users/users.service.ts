@@ -6,6 +6,19 @@ import { User } from '../database/entities';
 
 const SESSION_COOKIE = 'pgpt_uid';
 
+const UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/**
+ * `users.id` is a uuid column, so Postgres raises `invalid input syntax for type
+ * uuid` on anything else — a hand-edited cookie would 500 every request instead
+ * of just starting a new session. Shape-check first and treat junk as absent.
+ */
+function sessionId(req: Request): string | null {
+  const raw = req.cookies?.[SESSION_COOKIE] as unknown;
+  return typeof raw === 'string' && UUID.test(raw) ? raw : null;
+}
+
 /**
  * v1 has no auth (PRD §7.3). Ownership is still scoped per user (FR-13), so we
  * need a stable user id. A first-party cookie identifies the browser session and
@@ -19,7 +32,7 @@ export class UsersService {
 
   /** Resolve the session user, creating one (and setting the cookie) if absent. */
   async resolveFromRequest(req: Request, res: Response): Promise<User> {
-    const cookieId = req.cookies?.[SESSION_COOKIE] as string | undefined;
+    const cookieId = sessionId(req);
     if (cookieId) {
       const existing = await this.users.findOne({ where: { id: cookieId } });
       if (existing) return existing;
@@ -35,7 +48,7 @@ export class UsersService {
 
   /** Read-only resolve for GET/DELETE where we won't mint a new session. */
   async peekFromRequest(req: Request): Promise<User | null> {
-    const cookieId = req.cookies?.[SESSION_COOKIE] as string | undefined;
+    const cookieId = sessionId(req);
     if (!cookieId) return null;
     return this.users.findOne({ where: { id: cookieId } });
   }

@@ -97,6 +97,20 @@ export class CasParseProcessor extends WorkerHost {
     }
 
     await this.documents.update(documentId, { status: 'FAILED', errorCode: code });
+
+    // `removeOnFail` keeps the last 50 failed jobs for diagnosis, and their data
+    // includes the CAS password — which must never outlive the job (PRD §17.1).
+    // Success drops the payload via removeOnComplete; this is the failure path's
+    // equivalent, scrubbing the secret while keeping the job for debugging.
+    try {
+      await job.updateData({ ...job.data, password: '' });
+    } catch (scrubErr) {
+      this.logger.error(
+        { documentId, err: scrubErr },
+        'could not scrub password from failed job payload',
+      );
+    }
+
     // Stop further retries — the outcome is recorded on the document row.
     throw new UnrecoverableError(code);
   }

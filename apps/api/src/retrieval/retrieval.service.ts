@@ -69,6 +69,11 @@ export class RetrievalService {
                 ) AS rnk
          FROM doc_chunks c
          WHERE c.tsv @@ plainto_tsquery('english', $2) AND ${scope.sql}
+         -- Without this ORDER BY the LIMIT takes an arbitrary ${CANDIDATES} rows
+         -- rather than the best-ranked ones: the window function fixes rnk, but
+         -- row order into the LIMIT is not guaranteed. The vector arm below
+         -- already orders explicitly for the same reason.
+         ORDER BY ts_rank(c.tsv, plainto_tsquery('english', $2)) DESC
          LIMIT ${CANDIDATES}
        )
        SELECT c.id, c.doc_id, c.page_no, c.scheme_code, c.section_title, c.content,

@@ -26,6 +26,8 @@ function redisConnection() {
         attempts: 3,
         backoff: { type: 'exponential', delay: 2000 },
         removeOnComplete: true, // drop payload (incl. password) once done
+        // Retained for diagnosis; the processor scrubs the password from the
+        // payload before the job reaches this state.
         removeOnFail: { count: 50 },
       },
     }),

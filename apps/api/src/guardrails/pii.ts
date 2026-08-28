@@ -17,19 +17,37 @@ export function redactPii(text: string): string {
 }
 
 /**
- * Buffers a short prefix so a PII token split across two token chunks is still
- * caught, then emits redacted text. Call `flush()` at end of stream.
+ * Buffers the trailing text so a PII token split across two token chunks is
+ * still caught, then emits redacted text. Call `flush()` at end of stream.
+ *
+ * The cut is made at the last whitespace rather than a fixed number of
+ * characters: none of the three patterns can contain a space, so text before the
+ * final whitespace can never be part of a match that is still arriving. A fixed
+ * window silently leaks anything longer than it — an email like
+ * `verylongaddress@subdomain.example.com` straddling the boundary emits its
+ * first half unredacted (neither half matches on its own), which is precisely
+ * the case this guard exists to stop.
  */
+const MAX_BUFFER = 512;
+
 export class PiiRedactor {
   private buffer = '';
-  private readonly hold = 24; // keep enough tail to span a split PAN/folio/email
 
   push(chunk: string): string {
     this.buffer += chunk;
-    if (this.buffer.length <= this.hold) return '';
-    const emit = this.buffer.slice(0, this.buffer.length - this.hold);
-    this.buffer = this.buffer.slice(this.buffer.length - this.hold);
-    return redactPii(emit);
+
+    let cut = this.buffer.search(/\s\S*$/);
+    if (cut < 0) {
+      // No whitespace at all — a single unbroken run. Hold it until one arrives,
+      // unless it has grown past anything a real PAN/folio/email could be, in
+      // which case emit to bound memory rather than buffer without limit.
+      if (this.buffer.length <= MAX_BUFFER) return '';
+      cut = this.buffer.length - 64;
+    }
+
+    const emit = this.buffer.slice(0, cut);
+    this.buffer = this.buffer.slice(cut);
+    return emit ? redactPii(emit) : '';
   }
 
   flush(): string {

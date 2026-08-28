@@ -20,7 +20,17 @@ export interface ProviderMessage {
 
 export type ProviderEvent =
   | { type: 'text_delta'; text: string }
-  | { type: 'tool_use'; id: string; name: string; input: unknown }
+  | {
+      type: 'tool_use';
+      id: string;
+      name: string;
+      input: unknown;
+      /**
+       * The streamed argument JSON did not parse — the model hit its output
+       * limit mid-tool-use. `input` is meaningless; the loop must not dispatch.
+       */
+      argsTruncated?: boolean;
+    }
   | {
       type: 'message_end';
       stopReason: 'end_turn' | 'tool_use' | 'max_tokens';
@@ -39,6 +49,8 @@ export interface ToolCall {
   id: string;
   name: string;
   input: unknown;
+  /** Arguments were cut off mid-stream; see ProviderEvent.argsTruncated. */
+  argsTruncated?: boolean;
 }
 
 /** A tool result to feed back to the model. */

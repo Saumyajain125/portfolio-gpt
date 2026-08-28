@@ -64,9 +64,14 @@ export class AgentService {
     let inputTokens = 0;
     let outputTokens = 0;
     let finalText = '';
+    let aborted = false;
 
     // eslint-disable-next-line no-constant-condition
     while (true) {
+      if (opts.signal?.aborted) {
+        aborted = true;
+        break;
+      }
       const offerTools = iterations < MAX_ITERATIONS;
 
       let text = '';
@@ -81,7 +86,12 @@ export class AgentService {
           const safe = redactor.push(ev.text);
           if (safe) opts.emitter.token(safe);
         } else if (ev.type === 'tool_use') {
-          toolCalls.push({ id: ev.id, name: ev.name, input: ev.input });
+          toolCalls.push({
+            id: ev.id,
+            name: ev.name,
+            input: ev.input,
+            argsTruncated: ev.argsTruncated,
+          });
         } else if (ev.type === 'message_end') {
           inputTokens += ev.usage.inputTokens;
           outputTokens += ev.usage.outputTokens;
@@ -106,9 +116,25 @@ export class AgentService {
 
       const results: ToolResult[] = [];
       for (const call of toolCalls) {
+        // Every tool result must be paired to its tool_use for the history to
+        // replay, so a mid-flight abort still completes this batch — it stops at
+        // the top of the next iteration, before the next model call.
         opts.emitter.toolStart(call.id, call.name, call.input);
         const started = Date.now();
-        const outcome = await this.tools.dispatch(call.name, call.input, ctx);
+        // Truncated arguments never reach a handler — `input` is a fragment, and
+        // an empty object can be schema-valid for tools whose args are optional,
+        // which would silently answer a different question than the model asked.
+        const outcome = call.argsTruncated
+          ? {
+              ok: false,
+              errorCode: 'INVALID_ARGS' as const,
+              result: {
+                error:
+                  'Tool arguments were cut off before they finished streaming ' +
+                  '(output limit reached). Call the tool again with more concise arguments.',
+              },
+            }
+          : await this.tools.dispatch(call.name, call.input, ctx);
         const latencyMs = Date.now() - started;
         opts.emitter.toolEnd(call.id, latencyMs, outcome.ok);
 
@@ -157,6 +183,7 @@ export class AgentService {
 
     return {
       finalText,
+      aborted,
       turnMessages,
       toolCalls: toolCallRecords,
       toolResults: allToolResults,

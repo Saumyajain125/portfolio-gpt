@@ -72,11 +72,25 @@ export abstract class AnthropicShapeProvider implements AgentProvider {
         case 'content_block_stop': {
           const block = toolBlocks.get(event.index);
           if (block) {
+            // Hitting max_tokens mid-tool_use leaves partial_json truncated.
+            // Parsing it throws, and throwing here escapes the async generator
+            // and kills the whole turn — so surface it as a flag the loop can
+            // turn into a correctable tool error instead.
+            let input: unknown = {};
+            let argsTruncated = false;
+            if (block.json) {
+              try {
+                input = JSON.parse(block.json);
+              } catch {
+                argsTruncated = true;
+              }
+            }
             yield {
               type: 'tool_use',
               id: block.id,
               name: block.name,
-              input: block.json ? JSON.parse(block.json) : {},
+              input,
+              argsTruncated,
             };
             toolBlocks.delete(event.index);
           }

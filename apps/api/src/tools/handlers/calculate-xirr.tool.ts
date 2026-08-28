@@ -54,14 +54,19 @@ export class CalculateXirrTool
       amount: num(r.amount),
     }));
 
-    // Terminal inflow: current value of in-scope holdings at the latest as_of.
+    // Terminal inflow: value of in-scope holdings at the latest snapshot that is
+    // still inside the requested window. Taking the newest snapshot regardless of
+    // `to` would price the position months after the last cashflow counted, which
+    // inflates the return rather than truncating it.
     const terminal: { as_of: string | null; value: string | null } = (
       await this.db.query(
         `SELECT MAX(as_of) AS as_of, SUM(current_value) AS value
            FROM holdings
           WHERE user_id = $1 AND scheme_code = ANY($2::text[])
-            AND as_of = (SELECT MAX(as_of) FROM holdings WHERE user_id = $1)`,
-        [ctx.userId, codes],
+            AND as_of = (SELECT MAX(as_of) FROM holdings
+                          WHERE user_id = $1
+                            AND ($3::date IS NULL OR as_of <= $3))`,
+        [ctx.userId, codes, args.to ?? null],
       )
     )[0] ?? { as_of: null, value: null };
 
@@ -75,12 +80,42 @@ export class CalculateXirrTool
       cashflow_count: flows.length,
       from: flows.length ? flows[0].date : null,
       to: terminal.as_of,
-      note:
-        result === null && flows.length > 0
-          ? 'Not enough cashflow variation to compute a return.'
-          : undefined,
+      note: await this.note(result, flows.length, args, ctx.userId, codes),
     };
   };
+
+  /**
+   * `from` truncates the cashflow series without an opening position to balance
+   * it — the units bought earlier are still inside the terminal value, so the
+   * result reads as a far larger return than the user actually earned. Only
+   * per-statement holdings are stored, so there is no historical snapshot to
+   * price that opening position from; the honest move is to say so rather than
+   * return a confident wrong number.
+   */
+  private async note(
+    result: number | null,
+    flowCount: number,
+    args: CalculateXirrInput,
+    userId: string,
+    codes: string[],
+  ): Promise<string | undefined> {
+    if (result === null && flowCount > 0) {
+      return 'Not enough cashflow variation to compute a return.';
+    }
+    if (result === null || !args.from) return undefined;
+
+    const [{ count }]: { count: string }[] = await this.db.query(
+      `SELECT COUNT(*) AS count FROM transactions
+        WHERE user_id = $1 AND amount <> 0 AND scheme_code = ANY($2::text[])
+          AND txn_date < $3`,
+      [userId, codes, args.from],
+    );
+    return Number(count) > 0
+      ? `Excludes ${count} cashflow(s) before ${args.from}, but the closing value ` +
+          `still includes the units they bought — this overstates the return for ` +
+          `the window. Report it as partial, or omit "from" for a true since-inception figure.`
+      : undefined;
+  }
 
   /**
    * Resolve the in-scope scheme codes. Returns null for an invalid scope (missing

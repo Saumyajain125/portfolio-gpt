@@ -49,6 +49,12 @@ export class ChatController {
       user.id,
     );
 
+    // A closed connection ends the run: without this the loop keeps calling the
+    // model and dispatching tools with nowhere to stream to, and the user is
+    // still billed for every remaining iteration (Q-5 denial-of-wallet).
+    const abort = new AbortController();
+    req.on('close', () => abort.abort());
+
     const sse = new SseStream(res);
     const emitter: AgentEmitter = {
       token: (text) => sse.send('token', { text }),
@@ -79,7 +85,20 @@ export class ChatController {
         history,
         asOf: summary.asOf,
         emitter,
+        signal: abort.signal,
       });
+
+      // An aborted turn stops mid-sequence, so its message list can end on a
+      // tool_result with no answering assistant turn. Persisting that would put
+      // an unpaired tool_use in the history and make the *next* question fail at
+      // the provider, so an incomplete turn is dropped rather than stored.
+      if (result.aborted) {
+        this.logger.log(
+          { conversationId, iterations: result.iterations },
+          'chat run aborted by client disconnect',
+        );
+        return;
+      }
 
       await this.conversations.persistTurn(
         conversationId,

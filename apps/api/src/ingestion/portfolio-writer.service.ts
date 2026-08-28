@@ -15,6 +15,7 @@ export interface WriteResult {
 function externalRef(
   userId: string,
   folioNo: string,
+  schemeCode: string,
   date: string,
   type: string,
   amount: number,
@@ -22,8 +23,13 @@ function externalRef(
 ): string {
   // Scoped by userId: external_ref is globally unique, so two users uploading the
   // same statement must not collide. Idempotency is still per-user.
+  //
+  // schemeCode is part of the identity: one folio commonly holds several schemes,
+  // and a same-day same-type row of equal amount and units in two of them is not
+  // a duplicate. Without it the ON CONFLICT DO NOTHING below silently discarded
+  // the second transaction.
   return createHash('sha1')
-    .update([userId, folioNo, date, type, amount, units].join('|'))
+    .update([userId, folioNo, schemeCode, date, type, amount, units].join('|'))
     .digest('hex');
 }
 
@@ -115,6 +121,7 @@ export class PortfolioWriter {
                 externalRef: externalRef(
                   userId,
                   folio.folioNo,
+                  scheme.schemeCode,
                   txn.date,
                   txn.type,
                   txn.amount,

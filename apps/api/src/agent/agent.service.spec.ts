@@ -14,7 +14,9 @@ const fakeLogger = { warn: () => {}, error: () => {}, log: () => {} } as never;
 
 type Turn =
   | { kind: 'tool'; calls: { name: string; input: unknown }[] }
-  | { kind: 'text'; text: string };
+  | { kind: 'text'; text: string }
+  /** Model hit its output limit mid-tool_use: args never finished streaming. */
+  | { kind: 'truncated'; name: string };
 
 /** A provider whose turns are scripted, so the loop is tested without a model. */
 class ScriptedProvider implements AgentProvider {
@@ -32,6 +34,17 @@ class ScriptedProvider implements AgentProvider {
     if (turn.kind === 'text') {
       yield { type: 'text_delta', text: turn.text };
       yield { type: 'message_end', stopReason: 'end_turn', usage: { inputTokens: 5, outputTokens: 3 } };
+      return;
+    }
+    if (turn.kind === 'truncated') {
+      yield {
+        type: 'tool_use',
+        id: `t${this.turn}_${turn.name}`,
+        name: turn.name,
+        input: {},
+        argsTruncated: true,
+      };
+      yield { type: 'message_end', stopReason: 'max_tokens', usage: { inputTokens: 5, outputTokens: 3 } };
       return;
     }
     for (const c of turn.calls) {
@@ -164,5 +177,78 @@ describe('AgentService loop', () => {
     expect(result.finalText).toBe('recovered');
     expect(result.toolCalls[0].ok).toBe(false);
     expect(result.toolCalls[0].errorCode).toBe('INVALID_ARGS');
+  });
+
+  /**
+   * Truncated tool args used to throw out of the provider's async generator
+   * (JSON.parse on a partial body), which killed the whole turn. They must
+   * instead become a tool error the model can retry from — and must never reach
+   * a handler, since `{}` is schema-valid for tools whose args are all optional
+   * and would answer a different question than the one asked.
+   */
+  it('does not dispatch a tool whose arguments were truncated', async () => {
+    const provider = new ScriptedProvider([
+      { kind: 'truncated', name: 'get_holdings' },
+      { kind: 'text', text: 'recovered after truncation' },
+    ]);
+    let dispatchCount = 0;
+    const registry = {
+      specs: () => [{ name: 'get_holdings', description: '', inputSchema: {} }],
+      dispatch: async () => {
+        dispatchCount++;
+        return { ok: true, result: {} };
+      },
+    } as unknown as ToolRegistry;
+    const svc = new AgentService(provider, registry, fakeLogger);
+    const c = collector();
+
+    const result = await svc.run({
+      userId: 'u',
+      conversationId: 'conv-1',
+      traceId: 'trace-1',
+      question: 'x',
+      history: [],
+      asOf: null,
+      emitter: c.emitter,
+    });
+
+    expect(dispatchCount).toBe(0);
+    expect(c.ends[0].ok).toBe(false);
+    expect(result.toolCalls[0].errorCode).toBe('INVALID_ARGS');
+    expect(result.finalText).toBe('recovered after truncation');
+  });
+
+  it('stops early when the client disconnects', async () => {
+    const abort = new AbortController();
+    let dispatchCount = 0;
+    const provider = new ScriptedProvider([
+      { kind: 'tool', calls: [{ name: 'get_holdings', input: {} }] },
+    ]);
+    const registry = {
+      specs: () => [{ name: 'get_holdings', description: '', inputSchema: {} }],
+      dispatch: async () => {
+        // Abort part-way, as a browser tab closing mid-run would.
+        if (++dispatchCount === 2) abort.abort();
+        return { ok: true, result: {} };
+      },
+    } as unknown as ToolRegistry;
+    const svc = new AgentService(provider, registry, fakeLogger);
+    const c = collector();
+
+    const result = await svc.run({
+      userId: 'u',
+      conversationId: 'conv-1',
+      traceId: 'trace-1',
+      question: 'x',
+      history: [],
+      asOf: null,
+      emitter: c.emitter,
+      signal: abort.signal,
+    });
+
+    expect(result.aborted).toBe(true);
+    // Without the abort check this would run to the MAX_ITERATIONS cap.
+    expect(result.iterations).toBe(2);
+    expect(dispatchCount).toBe(2);
   });
 });
