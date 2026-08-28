@@ -14,7 +14,9 @@ hybrid document retrieval, with an automated evaluation harness proving accuracy
 - **Data:** PostgreSQL 16 + pgvector (single store for relational + vector), TypeORM
 - **Queue:** BullMQ on Redis (async CAS parsing, embedding jobs)
 - **Storage:** S3 (raw PDFs, deleted after 24h)
-- **LLM:** Claude via a provider interface (swappable); embeddings: text-embedding-3-small (1536d)
+- **LLM:** Claude via a provider interface (swappable) — direct Anthropic API or
+  Amazon Bedrock, selected by `LLM_PROVIDER`; embeddings: text-embedding-3-small
+  (1536d) or Bedrock Titan v2 (1024d), width set by `EMBEDDING_DIMENSIONS`
 - **Streaming:** SSE (not websockets), Vercel AI SDK on the client
 
 ## Non-negotiable design rules
@@ -46,6 +48,7 @@ hybrid document retrieval, with an automated evaluation harness proving accuracy
 | [docs/EVALUATION.md](docs/EVALUATION.md) | Golden dataset format, graders, metrics, CI gate |
 | [docs/GUARDRAILS.md](docs/GUARDRAILS.md) | Four-layer guardrail policy + monitoring stack, with enforcement status |
 | [docs/IMPLEMENTATION-PLAN.md](docs/IMPLEMENTATION-PLAN.md) | Phase-by-phase task checklist with exit criteria |
+| [docs/AWS-BEDROCK.md](docs/AWS-BEDROCK.md) | Running on Claude via Amazon Bedrock: model access, IAM, credentials, embedding-dimension migration, surrounding AWS infra |
 
 ## Conventions
 

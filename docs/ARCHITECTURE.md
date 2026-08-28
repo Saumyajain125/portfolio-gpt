@@ -46,7 +46,7 @@ portfolio-gpt/
 │       └── src/
 │           ├── chat/            # POST /api/chat controller (SSE transport)
 │           ├── agent/           # orchestration loop, provider interface
-│           │   ├── providers/   # anthropic.provider.ts (+ openai later)
+│           │   ├── providers/   # anthropic / bedrock (shared Messages shape) + stub
 │           │   └── guards/      # iteration cap, arg validation
 │           ├── tools/           # 6 tool definitions + registry
 │           ├── retrieval/       # hybrid search service (used by TOOL-6)
@@ -91,10 +91,12 @@ is here (Appendix B).
 | AD-14 | **Q-1 resolved: Claude** is the agent provider (tool-use reliability), behind the swappable `AgentProvider` interface. Guard-4 message assembly (`assistantMessage`/`toolResultMessage`) lives in the adapter so the loop stays provider-agnostic | Accepted |
 | AD-15 | Postgres `date` (OID 1082) parsed as a raw string, not a JS Date, so statement dates don't shift across the IST/UTC boundary (`config/pg-date.ts`) | Accepted |
 | AD-16 | `external_ref` idempotency key includes `user_id` — it's globally unique, so two users uploading the same statement must not collide | Accepted |
-| AD-17 | Embedding provider behind an interface (like the LLM provider): OpenAI `text-embedding-3-small` in deploy, a deterministic feature-hashing embedder for keyless dev/CI. Both emit 1536-d vectors | Accepted |
+| AD-17 | Embedding provider behind an interface (like the LLM provider): OpenAI `text-embedding-3-small`, Bedrock Titan, or a deterministic feature-hashing embedder for keyless dev/CI. Vector width is config (`EMBEDDING_DIMENSIONS`, default 1536) because Bedrock has no current-generation 1536-d model | Accepted |
 | AD-18 | The corpus is static build-time content, so indexing is a **seed step** (`seed:corpus`) rather than the PRD's per-upload `doc-embed` queue — a queue adds retries/backpressure that static content doesn't need. Reusable `CorpusIndexer` service can be wrapped in a queue later if dynamic per-scheme embedding is added | Accepted |
 | AD-20 | The eval harness runs the agent **in-process** via `@swc-node/register` (`.swcrc`), not tsx — esbuild doesn't emit the `design:paramtypes` metadata NestJS type-based DI needs, but SWC does. Gives the harness direct access to tool results for provenance/faithfulness without an HTTP round-trip | Accepted |
-| AD-21 | *(new decisions made during the build get logged here)* | — |
+| AD-21 | Claude on **Amazon Bedrock** is a transport swap, not a second integration: both providers extend `AnthropicShapeProvider`, which owns stream normalisation and guard-4 message assembly, so the Bedrock path cannot drift from the direct-API behaviour the eval harness measures. Bedrock uses the Mantle (Messages-API) endpoint, not the legacy `bedrock-runtime` InvokeModel/Converse path, which is why the shapes are identical. See [AWS-BEDROCK.md](AWS-BEDROCK.md) | Accepted |
+| AD-22 | Bedrock auth is SigV4 over the default AWS credential chain (task/instance role in deploy) — no long-lived provider secret in the app's config, unlike `ANTHROPIC_API_KEY`. Consequence: "is the LLM configured?" cannot be answered synchronously at boot, so `LLM_PROVIDER=bedrock` has no keyless fail-soft to the stub | Accepted |
+| AD-23 | *(new decisions made during the build get logged here)* | — |
 
 ## Runtime notes
 
@@ -102,8 +104,9 @@ is here (Appendix B).
   entrypoints (`main.ts` vs `worker.ts`) sharing modules, so Docker Compose runs
   `api`, `worker`, `web`, `postgres`, `redis`.
 - **Provider interface**: `AgentProvider { stream(messages, tools): AsyncIterable<ProviderEvent> }`
-  — the loop consumes normalized events; Anthropic adapter first (Q-1 lean),
-  message arrays stored in provider format (JSONB) for exact replay.
+  — the loop consumes normalized events; message arrays stored in provider format
+  (JSONB) for exact replay. Two live adapters (direct Anthropic API, Bedrock) share
+  `AnthropicShapeProvider`; `LLM_PROVIDER` picks one, `stub` runs keyless.
 - **Eval harness observes, never lives inside, the orchestrator** — it drives
   `/api/chat` (or the agent service directly with the frozen seed) and inspects
   persisted tool traces.

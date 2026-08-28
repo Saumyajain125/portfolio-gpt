@@ -2,6 +2,15 @@
 
 import { useRef, useState } from 'react';
 import { readSseStream } from '../lib/sse';
+import {
+  AlertIcon,
+  ChevronIcon,
+  LogoMark,
+  SendIcon,
+  SparkIcon,
+  SpinnerIcon,
+  ToolIcon,
+} from './icons';
 
 interface ToolTrace {
   id: string;
@@ -26,7 +35,23 @@ interface Message {
   error?: string;
 }
 
-export function Chat() {
+/** Reference queries from PRD §6.2 — shown as one-tap starters on an empty chat. */
+const STARTERS = [
+  'What is my XIRR on equity funds?',
+  'Break my portfolio down by category',
+  'Which fund has grown the most?',
+  'Compare my two flexicap funds',
+];
+
+export function Chat({
+  hasPortfolio,
+  onMenuClick,
+  onUploadClick,
+}: {
+  hasPortfolio: boolean;
+  onMenuClick: () => void;
+  onUploadClick: () => void;
+}) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [conversationId, setConversationId] = useState<string | undefined>();
   const [input, setInput] = useState('');
@@ -46,8 +71,8 @@ export function Chat() {
       return next;
     });
 
-  async function send() {
-    const message = input.trim();
+  async function send(text?: string) {
+    const message = (text ?? input).trim();
     if (!message || streaming) return;
     setInput('');
     setStreaming(true);
@@ -122,61 +147,214 @@ export function Chat() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div ref={scrollRef} className="flex-1 space-y-4 overflow-y-auto p-4">
-        {messages.length === 0 && (
-          <p className="pt-16 text-center text-sm text-zinc-500">
-            Ask about your portfolio — try &ldquo;What is my XIRR on equity
-            funds?&rdquo;
+      <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line px-4">
+        <button
+          onClick={onMenuClick}
+          aria-label="Open portfolio menu"
+          className="rounded-lg p-1.5 text-muted transition-colors hover:bg-raised hover:text-ink lg:hidden"
+        >
+          <MenuGlyph />
+        </button>
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate text-sm font-medium">Portfolio chat</h1>
+        </div>
+        <span className="hidden items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-1 text-[0.6875rem] text-muted sm:flex">
+          <span
+            className={`size-1.5 rounded-full ${
+              hasPortfolio ? 'bg-gain' : 'bg-faint'
+            }`}
+          />
+          {hasPortfolio ? 'Portfolio loaded' : 'No portfolio'}
+        </span>
+      </header>
+
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-3xl px-4 py-6">
+          {messages.length === 0 ? (
+            <EmptyState
+              hasPortfolio={hasPortfolio}
+              onPick={(q) => void send(q)}
+              onUploadClick={onUploadClick}
+            />
+          ) : (
+            <div className="space-y-7">
+              {messages.map((m, i) => (
+                <MessageRow
+                  key={i}
+                  message={m}
+                  awaiting={
+                    streaming &&
+                    i === messages.length - 1 &&
+                    m.role === 'assistant' &&
+                    m.text === ''
+                  }
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="shrink-0 border-t border-line px-4 pt-3 pb-4">
+        <form
+          className="mx-auto max-w-3xl"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void send();
+          }}
+        >
+          <div className="flex items-end gap-2 rounded-2xl border border-line-strong bg-surface p-2 transition-colors focus-within:border-accent">
+            {/* The invisible twin sizes the grid cell, so the textarea grows with
+                its content without any measuring. */}
+            <div className="grid max-h-40 min-w-0 flex-1 overflow-y-auto">
+              <textarea
+                rows={1}
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    void send();
+                  }
+                }}
+                placeholder="Ask about your portfolio…"
+                className="col-start-1 row-start-1 resize-none overflow-hidden bg-transparent px-2 py-1.5 text-sm leading-relaxed outline-none placeholder:text-faint"
+              />
+              <span
+                aria-hidden
+                className="invisible col-start-1 row-start-1 px-2 py-1.5 text-sm leading-relaxed break-words whitespace-pre-wrap"
+              >
+                {input + ' '}
+              </span>
+            </div>
+            <button
+              type="submit"
+              disabled={streaming || !input.trim()}
+              aria-label="Send message"
+              className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-ink transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-raised disabled:text-faint"
+            >
+              {streaming ? (
+                <SpinnerIcon className="size-4 animate-spin" />
+              ) : (
+                <SendIcon className="size-4" />
+              )}
+            </button>
+          </div>
+          <p className="mt-2 text-center text-[0.6875rem] text-faint">
+            PortfolioGPT is an analysis tool, not an investment adviser.
+          </p>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function MenuGlyph() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="size-5"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+      strokeLinecap="round"
+      aria-hidden
+    >
+      <path d="M4 7h16M4 12h16M4 17h16" />
+    </svg>
+  );
+}
+
+function EmptyState({
+  hasPortfolio,
+  onPick,
+  onUploadClick,
+}: {
+  hasPortfolio: boolean;
+  onPick: (q: string) => void;
+  onUploadClick: () => void;
+}) {
+  return (
+    <div className="flex flex-col items-center px-2 pt-12 text-center sm:pt-20">
+      <LogoMark className="size-11" />
+      <h2 className="mt-4 text-xl font-semibold tracking-tight">
+        Ask anything about your portfolio
+      </h2>
+      <p className="mt-2 max-w-sm text-sm leading-relaxed text-muted">
+        Returns, allocation, and fund comparisons — every figure is computed from
+        your statement, with the tool calls shown.
+      </p>
+
+      {hasPortfolio ? (
+        <div className="mt-7 grid w-full max-w-lg gap-2 sm:grid-cols-2">
+          {STARTERS.map((q) => (
+            <button
+              key={q}
+              onClick={() => onPick(q)}
+              className="group flex items-center gap-2.5 rounded-xl border border-line bg-surface px-3.5 py-3 text-left text-[0.8125rem] leading-snug transition-colors hover:border-accent/50 hover:bg-raised"
+            >
+              <SparkIcon className="size-4 shrink-0 text-faint transition-colors group-hover:text-accent" />
+              {q}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <button
+          onClick={onUploadClick}
+          className="mt-7 rounded-xl border border-line-strong bg-surface px-4 py-2.5 text-sm font-medium transition-colors hover:border-accent/60 hover:bg-raised"
+        >
+          Upload a statement to begin
+        </button>
+      )}
+    </div>
+  );
+}
+
+function MessageRow({
+  message,
+  awaiting,
+}: {
+  message: Message;
+  awaiting: boolean;
+}) {
+  if (message.role === 'user') {
+    return (
+      <div className="animate-rise flex justify-end">
+        <div className="max-w-[85%] min-w-0 rounded-2xl rounded-br-md border border-accent/25 bg-accent-soft px-4 py-2.5">
+          <p className="text-sm leading-relaxed break-words whitespace-pre-wrap">
+            {message.text}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="animate-rise flex gap-3">
+      <LogoMark className="mt-0.5 size-6 shrink-0" />
+      <div className="min-w-0 flex-1 space-y-2.5">
+        {message.tools.length > 0 && <ToolTracePanel tools={message.tools} />}
+
+        {(message.text || awaiting) && (
+          <p className="text-[0.9375rem] leading-relaxed break-words whitespace-pre-wrap">
+            {message.text}
+            {awaiting && message.tools.length === 0 && <span className="caret" />}
           </p>
         )}
-        {messages.map((m, i) => (
-          <div key={i} className={m.role === 'user' ? 'flex justify-end' : 'flex'}>
-            <div
-              className={
-                m.role === 'user'
-                  ? 'max-w-[80%] rounded-2xl bg-indigo-600 px-4 py-2'
-                  : 'max-w-[85%] rounded-2xl bg-zinc-800 px-4 py-2'
-              }
-            >
-              {m.tools.length > 0 && <ToolTracePanel tools={m.tools} />}
-              <p className="whitespace-pre-wrap text-sm">
-                {m.text}
-                {m.role === 'assistant' &&
-                  streaming &&
-                  i === messages.length - 1 &&
-                  m.text === '' &&
-                  m.tools.length === 0 && (
-                    <span className="inline-block h-4 w-2 animate-pulse bg-zinc-400 align-text-bottom" />
-                  )}
-              </p>
-              {m.citations.length > 0 && <Citations citations={m.citations} />}
-              {m.error && <p className="mt-1 text-xs text-red-400">{m.error}</p>}
-              {m.stats && <p className="mt-1 text-xs text-zinc-500">{m.stats}</p>}
-            </div>
+
+        {message.citations.length > 0 && <Citations citations={message.citations} />}
+
+        {message.error && (
+          <div className="flex items-start gap-2 rounded-xl border border-loss/30 bg-loss/10 px-3 py-2">
+            <AlertIcon className="mt-0.5 size-4 shrink-0 text-loss" />
+            <p className="text-xs leading-relaxed">{message.error}</p>
           </div>
-        ))}
+        )}
+
+        {message.stats && (
+          <p className="text-[0.6875rem] text-faint tnum">{message.stats}</p>
+        )}
       </div>
-      <form
-        className="flex gap-2 border-t border-zinc-800 p-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void send();
-        }}
-      >
-        <input
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="Ask about your portfolio…"
-          className="flex-1 rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2 text-sm outline-none focus:border-indigo-500"
-        />
-        <button
-          type="submit"
-          disabled={streaming || !input.trim()}
-          className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium disabled:opacity-40"
-        >
-          Send
-        </button>
-      </form>
     </div>
   );
 }
@@ -184,16 +362,18 @@ export function Chat() {
 /** Source provenance for document-grounded claims (FR-16, FR-23). */
 function Citations({ citations }: { citations: Citation[] }) {
   return (
-    <div className="mt-2 border-t border-zinc-700 pt-2">
-      <p className="mb-1 text-xs font-medium text-zinc-400">Sources</p>
-      <ul className="space-y-0.5">
+    <div className="w-fit max-w-full rounded-xl border border-line bg-surface/70 px-3 py-2.5">
+      <p className="eyebrow">Sources</p>
+      <ul className="mt-1.5 space-y-1">
         {citations.map((c, i) => (
-          <li key={c.chunkId} className="text-xs text-zinc-400">
-            <span className="mr-1 rounded bg-zinc-700 px-1 font-mono text-zinc-300">
+          <li key={c.chunkId} className="flex items-baseline gap-2 text-xs">
+            <span className="flex size-4 shrink-0 items-center justify-center rounded bg-raised font-mono text-[0.625rem] text-muted tnum">
               {i + 1}
             </span>
-            {c.docId}
-            {c.page != null && <span className="text-zinc-500"> · p.{c.page}</span>}
+            <span className="min-w-0 truncate text-muted">{c.docId}</span>
+            {c.page != null && (
+              <span className="shrink-0 text-faint tnum">p.{c.page}</span>
+            )}
           </li>
         ))}
       </ul>
@@ -203,23 +383,54 @@ function Citations({ citations }: { citations: Citation[] }) {
 
 /** Collapsible tool-call trace, collapsed by default (FR-15, Q-6). */
 function ToolTracePanel({ tools }: { tools: ToolTrace[] }) {
+  const running = tools.some((t) => t.ok === undefined);
+  const total = tools.reduce((s, t) => s + (t.ms ?? 0), 0);
+
   return (
-    <details className="mb-2 rounded-lg bg-zinc-900/60 text-xs">
-      <summary className="cursor-pointer select-none px-2 py-1 text-zinc-400">
-        {tools.length} tool call{tools.length === 1 ? '' : 's'}
+    <details className="group w-fit max-w-full rounded-xl border border-line bg-surface/70 open:bg-surface">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-xs text-muted transition-colors hover:text-ink [&::-webkit-details-marker]:hidden">
+        <ChevronIcon className="size-3.5 shrink-0 text-faint transition-transform group-open:rotate-90" />
+        {running ? (
+          <SpinnerIcon className="size-3.5 shrink-0 animate-spin text-accent" />
+        ) : (
+          <ToolIcon className="size-3.5 shrink-0 text-faint" />
+        )}
+        <span className="font-medium">
+          {running
+            ? `Running ${tools[tools.length - 1].name}…`
+            : `${tools.length} tool call${tools.length === 1 ? '' : 's'}`}
+        </span>
+        {!running && total > 0 && (
+          <span className="text-faint tnum">· {total} ms</span>
+        )}
       </summary>
-      <ul className="space-y-1 px-2 pb-2">
+      <ul className="space-y-1.5 border-t border-line px-3 py-2.5">
         {tools.map((t) => (
-          <li key={t.id} className="font-mono text-zinc-300">
-            <span className={t.ok === false ? 'text-red-400' : 'text-emerald-400'}>
-              {t.ok === undefined ? '…' : t.ok ? '✓' : '✕'}
-            </span>{' '}
-            {t.name}
-            <span className="text-zinc-500">({JSON.stringify(t.args)})</span>
-            {t.ms !== undefined && <span className="text-zinc-500"> · {t.ms}ms</span>}
+          <li key={t.id} className="flex items-baseline gap-2 text-xs">
+            <StatusDot ok={t.ok} />
+            <div className="min-w-0 flex-1">
+              <span className="font-mono font-medium">{t.name}</span>
+              <span className="ml-1 font-mono break-all text-faint">
+                {JSON.stringify(t.args)}
+              </span>
+            </div>
+            {t.ms !== undefined && (
+              <span className="shrink-0 text-faint tnum">{t.ms} ms</span>
+            )}
           </li>
         ))}
       </ul>
     </details>
+  );
+}
+
+function StatusDot({ ok }: { ok?: boolean }) {
+  const color =
+    ok === undefined ? 'bg-faint animate-pulse' : ok ? 'bg-gain' : 'bg-loss';
+  return (
+    <span
+      className={`mt-1.5 size-1.5 shrink-0 rounded-full ${color}`}
+      aria-label={ok === undefined ? 'running' : ok ? 'succeeded' : 'failed'}
+    />
   );
 }

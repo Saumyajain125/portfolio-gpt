@@ -1,21 +1,37 @@
 import { Module } from '@nestjs/common';
-import { EMBEDDING_PROVIDER } from './providers/embedding.provider';
+import { BedrockEmbeddingProvider } from './providers/bedrock.embedding';
+import {
+  EMBEDDING_PROVIDER,
+  resolveEmbeddingProviderName,
+} from './providers/embedding.provider';
 import { HashingEmbeddingProvider } from './providers/hashing.embedding';
 import { OpenAiEmbeddingProvider } from './providers/openai.embedding';
 
 @Module({
   providers: [
     OpenAiEmbeddingProvider,
+    BedrockEmbeddingProvider,
     HashingEmbeddingProvider,
     {
       provide: EMBEDDING_PROVIDER,
-      inject: [OpenAiEmbeddingProvider, HashingEmbeddingProvider],
-      useFactory: (openai: OpenAiEmbeddingProvider, hashing: HashingEmbeddingProvider) => {
-        const choice = process.env.EMBEDDING_PROVIDER;
-        if (choice === 'hashing') return hashing;
-        if (choice === 'openai' || process.env.OPENAI_API_KEY) return openai;
-        // Keyless dev default.
-        return hashing;
+      inject: [
+        OpenAiEmbeddingProvider,
+        BedrockEmbeddingProvider,
+        HashingEmbeddingProvider,
+      ],
+      useFactory: (
+        openai: OpenAiEmbeddingProvider,
+        bedrock: BedrockEmbeddingProvider,
+        hashing: HashingEmbeddingProvider,
+      ) => {
+        switch (resolveEmbeddingProviderName()) {
+          case 'bedrock':
+            return bedrock;
+          case 'openai':
+            return openai;
+          default:
+            return hashing;
+        }
       },
     },
   ],

@@ -13,6 +13,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { CryptoService } from '../crypto/crypto.service';
 import { UsersService } from '../users/users.service';
@@ -27,6 +28,7 @@ export class IngestionController {
     private readonly crypto: CryptoService,
   ) {}
 
+  @Throttle({ default: { limit: 12, ttl: 60_000 } })
   @Post()
   @UseInterceptors(
     FileInterceptor('file', { limits: { fileSize: MAX_PDF_BYTES } }),

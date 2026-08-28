@@ -7,6 +7,7 @@ import {
   Res,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { Throttle } from '@nestjs/throttler';
 import { Logger } from 'nestjs-pino';
 import { chatRequestSchema } from 'shared';
 import { AgentService } from '../agent/agent.service';
@@ -31,6 +32,8 @@ export class ChatController {
     private readonly logger: Logger,
   ) {}
 
+  // Denial-of-wallet cap: 30 questions/min per session-or-IP (Q-5).
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @Post()
   async chat(
     @Body() body: unknown,

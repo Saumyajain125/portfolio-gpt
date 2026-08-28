@@ -13,8 +13,9 @@
 | POST | `/api/chat` | Ask a question | `text/event-stream` (below) |
 | GET | `/api/conversations/:id` | Replay conversation with tool trace | `200 { messages[], toolCalls[] }` |
 | GET | `/api/portfolio/summary` | Non-agentic dashboard header | `200 { totalValue, schemeCount, asOf }` |
+| GET | `/api/portfolio/holdings` | Non-agentic positions list for the sidebar | `200 { asOf, totalValue, holdings[] }` |
 | POST | `/api/demo/seed` | Load synthetic demo portfolio into session | `201 { userId }` |
-| GET | `/api/health` | Liveness + dependency checks | `200 { db, redis, s3, llm }` |
+| GET | `/api/health` | Liveness + dependency checks | `200 { db, redis, s3, llm, llmProvider }` |
 
 ### POST /api/documents
 - Multipart: `file` (PDF, ≤ 10 MB — MIME **and** magic bytes checked), `password` (string).
@@ -23,6 +24,14 @@
 - Duplicate `file_hash` for the same user → `200` with the existing documentId
   (idempotent re-upload, FR-07).
 - Errors: `413` too large, `415` not a PDF, `429` rate-limited.
+
+### GET /api/portfolio/holdings
+- Positions at the latest statement date, one row per scheme (units summed across
+  folios), ordered by value descending. User-scoped by the same session predicate
+  as the tool layer (FR-13).
+- `holdings[]`: `{ schemeCode, name, amc, category, units, nav, currentValue }`.
+  Folio numbers are deliberately omitted — the client never needs them.
+- Non-agentic read for the sidebar; the agent uses `get_holdings` (TOOL-1) instead.
 
 ### POST /api/chat
 - Body: `{ conversationId?, message: string }` — new conversation created when omitted.

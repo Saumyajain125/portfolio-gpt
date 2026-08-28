@@ -10,6 +10,8 @@ import { parse as parseYaml } from 'yaml';
 import { AgentService } from '../apps/api/src/agent/agent.service';
 import { AgentModule } from '../apps/api/src/agent/agent.module';
 import type { AgentEmitter } from '../apps/api/src/agent/agent.types';
+import { resolveLlmProviderName } from '../apps/api/src/agent/providers/provider.interface';
+import { resolveEmbeddingProviderName } from '../apps/api/src/embedding/providers/embedding.provider';
 import { loggerModule, typeOrmModule } from '../apps/api/src/config/infra';
 import { unmatchedFigures } from '../libs/shared/src/lib/numbers';
 import { EVAL_AS_OF, EVAL_USER_ID } from './portfolio';
@@ -43,7 +45,7 @@ async function main() {
     logger: ['error'],
   });
   const agent = app.get(AgentService);
-  const provider = process.env.LLM_PROVIDER === 'stub' || !process.env.ANTHROPIC_API_KEY ? 'stub' : 'anthropic';
+  const provider = resolveLlmProviderName();
 
   interface Row {
     id: string;
@@ -123,7 +125,7 @@ async function main() {
     timestamp: new Date().toISOString(),
     commit,
     provider,
-    embedder: process.env.OPENAI_API_KEY && process.env.EMBEDDING_PROVIDER !== 'hashing' ? 'openai' : 'hashing',
+    embedder: resolveEmbeddingProviderName(),
     cases: rows.length,
     metrics,
     results: rows,

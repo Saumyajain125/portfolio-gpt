@@ -4,6 +4,7 @@ import { CryptoModule } from '../crypto/crypto.module';
 import { Document, Folio, Holding, Transaction } from '../database/entities';
 import { StorageModule } from '../storage/storage.module';
 import { UsersModule } from '../users/users.module';
+import { CleanupService } from './cleanup.service';
 import { IngestionController } from './ingestion.controller';
 import { IngestionService } from './ingestion.service';
 
@@ -16,6 +17,6 @@ import { IngestionService } from './ingestion.service';
     CryptoModule,
   ],
   controllers: [IngestionController],
-  providers: [IngestionService],
+  providers: [IngestionService, CleanupService],
 })
 export class IngestionModule {}

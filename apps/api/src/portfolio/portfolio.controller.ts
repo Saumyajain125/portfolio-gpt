@@ -16,4 +16,11 @@ export class PortfolioController {
     if (!user) return { totalValue: 0, schemeCount: 0, asOf: null };
     return this.portfolio.summary(user.id);
   }
+
+  @Get('holdings')
+  async holdings(@Req() req: Request) {
+    const user = await this.users.peekFromRequest(req);
+    if (!user) return { asOf: null, totalValue: 0, holdings: [] };
+    return this.portfolio.holdingsList(user.id);
+  }
 }

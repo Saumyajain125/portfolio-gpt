@@ -1,10 +1,12 @@
 import { Controller, Get } from '@nestjs/common';
+import { SkipThrottle } from '@nestjs/throttler';
 import { InjectDataSource } from '@nestjs/typeorm';
 import Redis from 'ioredis';
 import { DataSource } from 'typeorm';
 
 type DepStatus = 'up' | 'down' | 'not_configured';
 
+@SkipThrottle()
 @Controller('health')
 export class HealthController {
   constructor(@InjectDataSource() private readonly db: DataSource) {}
@@ -15,19 +17,36 @@ export class HealthController {
     redis: DepStatus;
     s3: DepStatus;
     llm: DepStatus;
+    llmProvider: string;
   }> {
     const [db, redis] = await Promise.all([this.checkDb(), this.checkRedis()]);
+    const llmProvider = process.env.LLM_PROVIDER ?? 'anthropic';
     return {
       db,
       redis,
       s3: process.env.S3_BUCKET ? 'up' : 'not_configured',
-      llm:
-        process.env.LLM_PROVIDER === 'stub'
-          ? 'up'
-          : process.env.ANTHROPIC_API_KEY
-            ? 'up'
-            : 'not_configured',
+      llm: this.checkLlm(llmProvider),
+      // Surfaced so a deploy can be confirmed to be on the transport it thinks
+      // it is — an unset LLM_PROVIDER silently means the direct Anthropic API.
+      llmProvider,
     };
+  }
+
+  /**
+   * Config presence only — no live call. Bedrock credentials resolve through the
+   * async AWS provider chain (task role, SSO, IMDS), so all we can assert here is
+   * that a region is resolvable; auth failures surface on the first request.
+   */
+  private checkLlm(provider: string): DepStatus {
+    if (provider === 'stub') return 'up';
+    if (provider === 'bedrock') {
+      const region =
+        process.env.BEDROCK_REGION ??
+        process.env.AWS_REGION ??
+        process.env.AWS_DEFAULT_REGION;
+      return region ? 'up' : 'not_configured';
+    }
+    return process.env.ANTHROPIC_API_KEY ? 'up' : 'not_configured';
   }
 
   private async checkDb(): Promise<DepStatus> {

@@ -59,3 +59,20 @@ export interface AgentProvider {
 }
 
 export const AGENT_PROVIDER = Symbol('AGENT_PROVIDER');
+
+export type LlmProviderName = 'anthropic' | 'bedrock' | 'stub';
+
+/**
+ * The provider this environment will actually use, including the keyless
+ * fail-soft to the stub. Shared by the Nest factory and the eval harness: the
+ * harness gates a run against the previous baseline *for the same provider*, so
+ * a second copy of this rule would silently compare Bedrock runs to stub ones.
+ */
+export function resolveLlmProviderName(): LlmProviderName {
+  const choice = process.env.LLM_PROVIDER ?? 'anthropic';
+  if (choice === 'stub') return 'stub';
+  // Bedrock credentials resolve asynchronously through the AWS provider chain,
+  // so there is nothing to fail soft on — an explicit choice is honoured.
+  if (choice === 'bedrock') return 'bedrock';
+  return process.env.ANTHROPIC_API_KEY ? 'anthropic' : 'stub';
+}
