@@ -175,10 +175,25 @@ before serving traffic or retrieval silently returns nothing.
 
 ## Phase 7 — Web
 
-`apps/web` is Next.js 16 and is **not** in the Dockerfile. Deploy it with
-Amplify, Vercel, or a second image running `next start`. Point its API calls at
-the ALB, and set `WEB_ORIGIN` on the API to the web origin or CORS will reject
-the browser.
+`apps/web` is Next.js 16 and is **not** in the Dockerfile.
+
+**The browser never talks to the API directly.** `next.config.js` rewrites
+`/api/:path*` to `API_URL`, so every request is same-origin to the Next server,
+which proxies it onward. Three consequences:
+
+- **Set `API_URL`** on the web service to the API's address. This is the variable
+  that matters; `WEB_ORIGIN` / CORS is not in the path at all, because the
+  proxied request is server-to-server and carries no `Origin` header.
+- **The API does not need to be internet-facing.** Put it behind an *internal*
+  ALB in a private subnet with only the web service able to reach it. That is a
+  strictly better posture than exposing both.
+- **It cannot be a static export.** `rewrites()` is a server feature, so
+  S3 + CloudFront static hosting is out — web needs a running Node process
+  (Amplify, App Runner, or a second container running `next start`).
+
+Because the SSE stream is proxied through the Next rewrite, verify token
+streaming end to end after deploying — a proxy that buffers breaks it in exactly
+the way described in the ALB section above, and this hop is easy to forget.
 
 ---
 
