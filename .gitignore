@@ -18,6 +18,13 @@ tmp/
 .env.*
 !.env.example
 
+# Credentials never belong in the repo — AWS config lives in ~/.aws, and the
+# password-masking keypair comes from the environment (see crypto.service.ts).
+.aws/
+**/credentials
+*.pem
+*.key
+
 # Test & eval outputs
 coverage/
 eval/scorecard.json
