@@ -15,7 +15,14 @@
 | GET | `/api/portfolio/summary` | Non-agentic dashboard header | `200 { totalValue, schemeCount, asOf }` |
 | GET | `/api/portfolio/holdings` | Non-agentic positions list for the sidebar | `200 { asOf, totalValue, holdings[] }` |
 | POST | `/api/demo/seed` | Load synthetic demo portfolio into session | `201 { userId }` |
-| GET | `/api/health` | Liveness + dependency checks | `200 { db, redis, s3, llm, llmProvider }` |
+| GET | `/api/health` | Dependency status, always `200` — for humans and dashboards | `200 { db, redis, s3, llm, llmProvider }` |
+| GET | `/api/health/ready` | Readiness for a load-balancer health check | `200 { status: "ready", db }` / `503 { status: "not_ready", db }` |
+
+Only Postgres gates readiness. Redis, S3 and the model provider are excluded on
+purpose: a task with Redis down still answers chat (only uploads fail), and
+failing readiness on a shared dependency deregisters *every* task at once,
+turning a partial outage into a total one. Both probes are bounded at 2s so a
+stalled dependency reads as down rather than hanging the endpoint.
 
 ### POST /api/documents
 - Multipart: `file` (PDF, ≤ 10 MB — MIME **and** magic bytes checked), `password` (string).

@@ -134,15 +134,26 @@ The chat endpoint is a long-lived `text/event-stream`. Two defaults will cut it:
   `X-Accel-Buffering: no`, which covers nginx-style proxies but not CloudFront.
   Front the *web* app with CloudFront if you like; leave the API on the ALB.
 
-### The health check will lie to you
+### Point the health check at `/api/health/ready`, not `/api/health`
 
-`GET /api/health` returns **200 with a status body** — `{db, redis, s3, llm,
-llmProvider}` — even when Postgres is down. Point the ALB at it and a task with a
-dead database still reports healthy.
+There are two endpoints and they are not interchangeable:
 
-Either accept that (the ALB then only detects a crashed process, which is most of
-the value) or add a strict endpoint that returns 503 when `db` is down and target
-that instead. Worth doing before you rely on auto-recovery.
+| Path | Behaviour | Use for |
+|---|---|---|
+| `/api/health` | Always `200`, with `{db, redis, s3, llm, llmProvider}` in the body | Humans, dashboards, confirming which provider a deploy picked up |
+| `/api/health/ready` | `200` when the task can serve, `503` when it cannot | **The ALB target group health check** |
+
+Targeting `/api/health` would report a task with a dead database as healthy,
+since the failure is described in the body rather than the status code.
+
+Only Postgres gates readiness. Redis, S3 and the model provider are excluded
+deliberately: a task with Redis down still answers chat questions — only uploads
+fail — and failing readiness on a *shared* dependency deregisters every task at
+once, escalating a partial outage into a total one. Readiness answers "can this
+instance serve?", not "is the whole system well?"
+
+Both probes are bounded at 2s, so a stalled dependency reads as down instead of
+holding the request open past the ALB's own timeout.
 
 ---
 
@@ -176,6 +187,12 @@ the browser.
 Each step isolates a different failure.
 
 ```bash
+curl -s -o /dev/null -w '%{http_code}\n' https://<alb>/api/health/ready
+```
+Expect `200`. A `503` means the task is up but cannot reach Postgres — the ALB is
+seeing the same thing and will not route to it.
+
+```bash
 curl -s https://<alb>/api/health
 ```
 Expect `"llmProvider":"bedrock"` and `db/redis/s3` all `up`. An unset
@@ -203,6 +220,8 @@ run establishes its own baseline rather than being judged against stub numbers.
 | Symptom | Cause |
 |---|---|
 | Task exits immediately, logs `PASSWORD_PUBLIC_KEY / PASSWORD_PRIVATE_KEY are required` | Working as intended under `NODE_ENV=production` — inject the keypair (Phase 3) |
+| ALB reports tasks healthy but every request 500s | Health check pointed at `/api/health` (always 200) instead of `/api/health/ready` |
+| All tasks deregister at once during a Redis blip | Health check pointed at something that gates on Redis — `/api/health/ready` gates on Postgres only, by design |
 | `Could not read the encrypted password`, intermittently | Two tasks with different keypairs, or a browser tab holding a key from before a restart |
 | Chat dies mid-answer, no server error | ALB idle timeout too low |
 | Tokens all arrive at once at the end | CloudFront or another buffering proxy in front of the API |
