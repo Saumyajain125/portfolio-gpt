@@ -2,8 +2,9 @@ import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/commo
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Conversation, Message, ToolCallRow } from '../database/entities';
+import type { BaseMessage } from '@langchain/core/messages';
 import type { AgentRunResult } from '../agent/agent.types';
-import type { ProviderMessage } from '../agent/providers/provider.interface';
+import { fromStored, isTurnStart, toStored } from '../agent/models/message-store';
 
 const MAX_TURNS = 10; // history trimmed to the last 10 turns (FR-18)
 
@@ -33,25 +34,25 @@ export class ConversationService {
     return created.id;
   }
 
-  /** Prior messages in provider format, trimmed to the last MAX_TURNS turns. */
-  async history(conversationId: string): Promise<ProviderMessage[]> {
+  /** Prior messages, trimmed to the last MAX_TURNS turns. */
+  async history(conversationId: string): Promise<BaseMessage[]> {
     const rows = await this.messages.find({
       where: { conversationId },
       order: { createdAt: 'ASC' },
     });
 
-    // A turn begins at a human question: a user message with plain string content
-    // (tool_result messages are role 'user' but carry array content).
+    // A turn begins at a human question. Tool messages persist as role 'user'
+    // too, so the message type inside the payload is what distinguishes them.
     const turnStarts = rows
       .map((r, i) => ({ i, r }))
-      .filter(({ r }) => r.role === 'user' && typeof r.content === 'string')
+      .filter(({ r }) => isTurnStart(r))
       .map(({ i }) => i);
     const from =
       turnStarts.length > MAX_TURNS
         ? turnStarts[turnStarts.length - MAX_TURNS]
         : 0;
 
-    return rows.slice(from).map((r) => ({ role: r.role, content: r.content }));
+    return fromStored(rows.slice(from));
   }
 
   /** Persist a completed turn: provider messages + tool_call rows (§16.4). */
@@ -64,19 +65,19 @@ export class ConversationService {
     const total = result.turnMessages.length;
 
     for (let i = 0; i < total; i++) {
-      const m = result.turnMessages[i];
-      const isFinal = i === total - 1 && m.role === 'assistant';
+      const { role, content } = toStored(result.turnMessages[i]);
+      const isFinal = i === total - 1 && role === 'assistant';
       const saved = await this.messages.save(
         this.messages.create({
           conversationId,
-          role: m.role,
-          content: m.content,
+          role,
+          content,
           inputTokens: isFinal ? result.inputTokens : null,
           outputTokens: isFinal ? result.outputTokens : null,
           latencyMs: isFinal ? latencyMs : null,
         }),
       );
-      if (m.role === 'assistant') lastAssistantId = saved.id;
+      if (role === 'assistant') lastAssistantId = saved.id;
     }
 
     if (lastAssistantId && result.toolCalls.length) {

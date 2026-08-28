@@ -10,7 +10,7 @@ import { parse as parseYaml } from 'yaml';
 import { AgentService } from '../apps/api/src/agent/agent.service';
 import { AgentModule } from '../apps/api/src/agent/agent.module';
 import type { AgentEmitter } from '../apps/api/src/agent/agent.types';
-import { resolveLlmProviderName } from '../apps/api/src/agent/providers/provider.interface';
+import { resolveLlmProviderName } from '../apps/api/src/agent/models/chat-model';
 import { resolveEmbeddingProviderName } from '../apps/api/src/embedding/providers/embedding.provider';
 import { loggerModule, typeOrmModule } from '../apps/api/src/config/infra';
 import { unmatchedFigures } from '../libs/shared/src/lib/numbers';

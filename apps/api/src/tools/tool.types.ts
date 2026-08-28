@@ -30,3 +30,15 @@ export interface ToolDefinition<I = unknown, O = unknown> {
 }
 
 export const TOOL_HANDLERS = Symbol('TOOL_HANDLERS');
+
+/**
+ * A tool as advertised to the model: name, routing description, and the JSON
+ * Schema derived from the Zod definition in libs/shared. Bound to the chat model
+ * by the graph; the schema the model sees and the schema `dispatch` validates
+ * against come from the same source, so they cannot drift.
+ */
+export interface ToolSpec {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+}

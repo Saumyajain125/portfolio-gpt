@@ -14,9 +14,12 @@ hybrid document retrieval, with an automated evaluation harness proving accuracy
 - **Data:** PostgreSQL 16 + pgvector (single store for relational + vector), TypeORM
 - **Queue:** BullMQ on Redis (async CAS parsing, embedding jobs)
 - **Storage:** S3 (raw PDFs, deleted after 24h)
-- **LLM:** Claude via a provider interface (swappable) — direct Anthropic API or
-  Amazon Bedrock, selected by `LLM_PROVIDER`; embeddings: text-embedding-3-small
-  (1536d) or Bedrock Titan v2 (1024d), width set by `EMBEDDING_DIMENSIONS`
+- **Agent:** LangGraph (`@langchain/langgraph`) state machine over a LangChain
+  `BaseChatModel`; tools dispatched through the project's own registry
+- **LLM:** Claude via `ChatAnthropic` — direct Anthropic API or Amazon Bedrock
+  (Mantle endpoint, injected with `createClient`), selected by `LLM_PROVIDER`;
+  embeddings: text-embedding-3-small (1536d) or Bedrock Titan v2 (1024d), width
+  set by `EMBEDDING_DIMENSIONS`
 - **Streaming:** SSE (not websockets), Vercel AI SDK on the client
 
 ## Non-negotiable design rules
@@ -27,9 +30,13 @@ hybrid document retrieval, with an automated evaluation harness proving accuracy
    session — never from model-supplied arguments, never only in the prompt. (FR-13)
 3. **Retrieval is a tool** (`search_documents`), not a pipeline stage. The model
    decides when to retrieve. (AD-4)
-4. **No frameworks for the agent loop.** No LangChain/LlamaIndex — the hand-written
-   loop with its four guards (arg validation, scoping, iteration cap ≤ 8,
-   provider-shape message assembly) is the point of the project. (AD-1)
+4. **The agent loop is a LangGraph `StateGraph`** (`agent/graph/agent.graph.ts`).
+   The framework owns control flow only — **never the guards**. Arg validation and
+   ownership scoping stay in `ToolRegistry.dispatch`, and the iteration cap (≤ 8)
+   is enforced by the graph's own edges. Do **not** adopt LangGraph's prebuilt
+   `ToolNode`: it executes tools straight from model-supplied arguments, which
+   would put the scoping predicate inside the model's reach. (AD-24, superseding
+   AD-1)
 5. **No investment advice, ever.** Enforced in system prompt + refusal eval cases
    + persistent UI disclaimer.
 6. **Money is `numeric`, never float.** Units scale 4, currency scale 2, NAV scale 4.

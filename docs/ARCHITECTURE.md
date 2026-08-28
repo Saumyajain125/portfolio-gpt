@@ -45,9 +45,10 @@ portfolio-gpt/
 │   └── api/                     # NestJS
 │       └── src/
 │           ├── chat/            # POST /api/chat controller (SSE transport)
-│           ├── agent/           # orchestration loop, provider interface
-│           │   ├── providers/   # anthropic / bedrock (shared Messages shape) + stub
-│           │   └── guards/      # iteration cap, arg validation
+│           ├── agent/           # LangGraph orchestration
+│           │   ├── graph/       # StateGraph: model + tools nodes, iteration cap
+│           │   └── models/      # chat-model factory (anthropic/bedrock/stub),
+│           │                    #   message persistence mapping
 │           ├── tools/           # 6 tool definitions + registry
 │           ├── retrieval/       # hybrid search service (used by TOOL-6)
 │           ├── ingestion/       # upload controller, parse processor
@@ -76,7 +77,7 @@ is here (Appendix B).
 
 | ID | Decision | Status |
 |---|---|---|
-| AD-1 | Hand-written agent loop, no framework | Accepted |
+| AD-1 | Hand-written agent loop, no framework | **Superseded by AD-24** |
 | AD-2 | pgvector in primary Postgres, no separate vector DB | Accepted |
 | AD-3 | All arithmetic in TypeScript; model never computes | Accepted |
 | AD-4 | Retrieval exposed as a tool, not a pipeline stage | Accepted |
@@ -96,17 +97,21 @@ is here (Appendix B).
 | AD-20 | The eval harness runs the agent **in-process** via `@swc-node/register` (`.swcrc`), not tsx — esbuild doesn't emit the `design:paramtypes` metadata NestJS type-based DI needs, but SWC does. Gives the harness direct access to tool results for provenance/faithfulness without an HTTP round-trip | Accepted |
 | AD-21 | Claude on **Amazon Bedrock** is a transport swap, not a second integration: both providers extend `AnthropicShapeProvider`, which owns stream normalisation and guard-4 message assembly, so the Bedrock path cannot drift from the direct-API behaviour the eval harness measures. Bedrock uses the Mantle (Messages-API) endpoint, not the legacy `bedrock-runtime` InvokeModel/Converse path, which is why the shapes are identical. See [AWS-BEDROCK.md](AWS-BEDROCK.md) | Accepted |
 | AD-22 | Bedrock auth is SigV4 over the default AWS credential chain (task/instance role in deploy) — no long-lived provider secret in the app's config, unlike `ANTHROPIC_API_KEY`. Consequence: "is the LLM configured?" cannot be answered synchronously at boot, so `LLM_PROVIDER=bedrock` has no keyless fail-soft to the stub | Accepted |
-| AD-23 | *(new decisions made during the build get logged here)* | — |
+| AD-24 | **Reverses AD-1.** The agent loop is a LangGraph `StateGraph` (`agent/graph/agent.graph.ts`) over a LangChain `BaseChatModel`, replacing the hand-written loop and the `AgentProvider` interface. The framework owns control flow *only*: arg validation and ownership scoping stay in `ToolRegistry.dispatch`, called with a session-bound `ctx`, and the iteration cap lives in the graph's edges. LangGraph's prebuilt `ToolNode` is deliberately not used — it executes tools from model-supplied arguments, which would move the FR-13 scoping predicate inside the model's reach. Trade-off accepted knowingly: the hand-written loop was the project's stated differentiator, and the framework also repairs truncated tool arguments into plausible-but-wrong values, so Guard 1's Zod schemas are now load-bearing in a way they were not before | Accepted |
+| AD-25 | Bedrock keeps the Mantle (Messages API) endpoint under LangChain by injecting `AnthropicBedrockMantle` through `ChatAnthropic`'s `createClient` hook, rather than switching to `ChatBedrockConverse`. Converse would fork request/response shapes between the two providers, so the eval harness would no longer measure the same thing across them (AD-14) | Accepted |
+| AD-26 | *(new decisions made during the build get logged here)* | — |
 
 ## Runtime notes
 
 - **Two processes from one NestJS app**: API server and worker run as separate
   entrypoints (`main.ts` vs `worker.ts`) sharing modules, so Docker Compose runs
   `api`, `worker`, `web`, `postgres`, `redis`.
-- **Provider interface**: `AgentProvider { stream(messages, tools): AsyncIterable<ProviderEvent> }`
-  — the loop consumes normalized events; message arrays stored in provider format
-  (JSONB) for exact replay. Two live adapters (direct Anthropic API, Bedrock) share
-  `AnthropicShapeProvider`; `LLM_PROVIDER` picks one, `stub` runs keyless.
+- **Agent graph**: a LangGraph `StateGraph` with a `model` node (streams tokens
+  out through the PII redactor) and a `tools` node (dispatches via `ToolRegistry`
+  with session-bound scoping), joined by a conditional edge. `LLM_PROVIDER` picks
+  the chat model — direct Anthropic, Bedrock via the Mantle client, or a keyless
+  stub. Messages persist as LangChain `StoredMessage` JSONB; rows written before
+  AD-24 are in Anthropic block format and are converted on read.
 - **Eval harness observes, never lives inside, the orchestrator** — it drives
   `/api/chat` (or the agent service directly with the frozen seed) and inspects
   persisted tool traces.

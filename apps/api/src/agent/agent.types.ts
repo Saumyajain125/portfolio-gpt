@@ -1,4 +1,4 @@
-import type { ProviderMessage } from './providers/provider.interface';
+import type { BaseMessage } from '@langchain/core/messages';
 
 /** Sink for streaming events — HTTP SSE in prod, a collector in tests. */
 export interface AgentEmitter {
@@ -22,8 +22,8 @@ export interface AgentRunResult {
   finalText: string;
   /** The client went away mid-run and the loop stopped early. */
   aborted?: boolean;
-  /** Provider-format messages appended this turn (user question → final answer). */
-  turnMessages: ProviderMessage[];
+  /** Messages appended this turn (user question → final answer). */
+  turnMessages: BaseMessage[];
   toolCalls: ToolCallRecord[];
   /** Raw tool result payloads this turn — for provenance/faithfulness checks. */
   toolResults: string[];
@@ -38,8 +38,8 @@ export interface AgentRunOptions {
   /** Request correlation id, threaded into the tool context for trace/security logs. */
   traceId: string;
   question: string;
-  /** Prior provider-format messages (already trimmed to the last N turns). */
-  history: ProviderMessage[];
+  /** Prior messages (already trimmed to the last N turns). */
+  history: BaseMessage[];
   asOf: string | null;
   emitter: AgentEmitter;
   /**

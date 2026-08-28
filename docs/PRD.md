@@ -298,6 +298,7 @@ The following twelve query shapes drive both the tool design in Section
 | **NSDL / CDSL parsing in v1** | Two more parser formats consume 3 days and demonstrate no GenAI skill | Time for the evaluation harness |
 | **Live NAV integration** | Vendor cost and rate limits; statement-date values answer every core query | Simplicity of the data model |
 | **LangChain / LlamaIndex** | Framework abstraction hides the orchestration logic that is the point of the project | The ability to explain the agent loop line by line |
+| ~~*(reversed)*~~ | **AD-24 adopted LangGraph after all.** The rejection above stood on the loop being the demonstration; that was traded away deliberately. What was kept: the guards never moved into the framework, so validation and scoping are still explainable line by line — see AD-24 in ARCHITECTURE.md | — |
 | **A separate vector database** | pgvector is sufficient at this corpus size; a second datastore is operational cost with no benefit | One source of truth, one backup story |
 | **OAuth and social login** | Auth is not the demonstration; a single seeded user plus row-level scoping shows the pattern | Two days of build time |
 | **Fine-tuning or model training** | The failure mode here is grounding, not style; retrieval and tools are the correct fix | Honest technical positioning |
@@ -374,7 +375,7 @@ style="width:4.94792in;height:1.59375in" />
 | **Upload and status** | Multipart upload, then 2-second polling on document status | Next.js route handlers |
 | **Demo mode** | Loads a seeded synthetic portfolio so the product is usable without a real statement | Postgres seed script |
 | **API gateway** | Auth, request validation, SSE transport, rate limiting | NestJS controllers, class-validator |
-| **Agent orchestrator** | Owns the tool-use loop: context assembly, tool dispatch, iteration guard, streaming | NestJS service, Anthropic / OpenAI SDK |
+| **Agent orchestrator** | Owns the tool-use loop: context assembly, tool dispatch, iteration guard, streaming | NestJS service, LangGraph `StateGraph` over LangChain `ChatAnthropic` *(amended by AD-24; originally a hand-written loop on the Anthropic SDK)* |
 | **Tool registry** | Six typed tools with Zod schemas, executed against Postgres | NestJS providers, Zod, TypeORM |
 | **Retrieval service** | Hybrid vector plus keyword search with rank fusion and reranking | pgvector HNSW, Postgres tsvector |
 | **Ingestion controller** | Accepts uploads, writes to S3, enqueues parse jobs idempotently | NestJS, AWS SDK |
@@ -386,7 +387,7 @@ style="width:4.94792in;height:1.59375in" />
 
 | **ID** | **Decision** | **Alternative rejected** | **Reasoning** |
 |----|----|----|----|
-| **AD-1** | Hand-written agent loop | LangChain / LlamaIndex agents | The loop is the demonstration. Frameworks hide retry, validation, and guard behaviour that must be explainable in an interview. |
+| **AD-1** ~~*(superseded by AD-24)*~~ | Hand-written agent loop | LangChain / LlamaIndex agents | The loop is the demonstration. Frameworks hide retry, validation, and guard behaviour that must be explainable in an interview. **Reversed:** the loop is now a LangGraph `StateGraph`. The guards did not move into the framework — arg validation and scoping remain in `ToolRegistry.dispatch` — so the guard behaviour is still explainable, but the control flow is LangGraph's. |
 | **AD-2** | pgvector inside the primary Postgres | Pinecone, Qdrant, Weaviate | Corpus is small; joining chunks to scheme metadata in SQL is a real advantage; one datastore to operate. |
 | **AD-3** | All arithmetic in TypeScript | Let the model compute from raw rows | LLM arithmetic on financial data is the top hallucination source. Tools return computed values only. |
 | **AD-4** | Retrieval exposed as a tool | Fixed retrieve-then-answer pipeline | The model decides when documents are needed; avoids injecting irrelevant chunks into purely numeric queries. |
@@ -1174,7 +1175,7 @@ re-upload.</p></td>
 | **Likely question** | **The answer this design produces** |
 |----|----|
 | **How do you stop it hallucinating numbers?** | Numbers are never generated. Tools compute and pre-round them in TypeScript; the model reports them. Twelve numeric evaluation cases gate the build. |
-| **Why not LangChain?** | The orchestration loop is the part worth understanding. Section 9.2, AD-1 — and the ability to walk through validation, scoping, and the iteration guard line by line. |
+| **Why LangGraph?** | It *is* LangGraph now (AD-24, reversing AD-1). The answer worth giving is what was kept: the framework owns control flow, not the guards. Tools are dispatched through the project's own registry with a session-bound context, so FR-13 scoping is never reachable from model-supplied arguments — LangGraph's prebuilt `ToolNode` was rejected for exactly that reason. The cost is real and worth stating: the loop was the differentiator, and LangChain repairs truncated tool arguments into plausible-but-wrong values, so the Zod schemas now carry weight they did not before. |
 | **How do you evaluate a RAG system?** | Four grader types over thirty golden cases against a frozen portfolio, with a CI regression gate and a published scorecard history. |
 | **Why hybrid retrieval?** | Vector search alone loses on exact scheme names, ISINs, and numeric strings — precisely this domain's most common queries. Measured, not assumed. |
 | **How would you scale this?** | Read replicas for tool queries, IVFFlat over HNSW past roughly a million chunks, a semantic cache on repeated questions, and per-tenant queue partitioning. |

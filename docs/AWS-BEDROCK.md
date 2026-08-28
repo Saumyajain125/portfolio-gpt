@@ -311,13 +311,18 @@ establishes its own baseline rather than being judged against Anthropic-API numb
 
 ## What changed in the code
 
+> **Updated for AD-24.** The agent loop is now a LangGraph `StateGraph` and the
+> `AgentProvider` interface is gone. Bedrock still uses the Mantle endpoint: the
+> `AnthropicBedrockMantle` client is injected into `ChatAnthropic` via its
+> `createClient` hook, so everything below about model access, IAM, credentials
+> and regions is unchanged. `ChatBedrockConverse` is deliberately not used (AD-25).
+
 | File | Change |
 |---|---|
-| `agent/providers/anthropic-shape.provider.ts` | New. Stream normalisation + guard-4 message assembly, shared by both transports |
-| `agent/providers/anthropic.provider.ts` | Reduced to a client + model id over that base |
-| `agent/providers/bedrock.provider.ts` | New. `AnthropicBedrockMantle` client, `anthropic.` model-id prefixing |
-| `agent/agent.module.ts` | `LLM_PROVIDER=bedrock` selection |
-| `agent/providers/provider.interface.ts` | `resolveLlmProviderName()` — one selection rule shared with the eval harness |
+| `agent/models/chat-model.ts` | Chat-model factory. Bedrock injects `AnthropicBedrockMantle` through `ChatAnthropic`'s `createClient`; also owns `resolveLlmProviderName()`, the one selection rule shared with the eval harness |
+| `agent/models/stub-chat-model.ts` | Keyless `BaseChatModel` for dev/CI, with the keyword tool routing the old stub provider had |
+| `agent/graph/agent.graph.ts` | The loop: model + tools nodes, iteration cap, abort, truncated-argument handling |
+| `agent/agent.module.ts` | `LLM_PROVIDER` selection behind the `CHAT_MODEL` token |
 | `embedding/providers/bedrock.embedding.ts` | New. Titan v1/v2 via `bedrock-runtime`, bounded fan-out, dimension guard |
 | `embedding/providers/embedding.provider.ts` | `EMBEDDING_DIMENSIONS` is config; `resolveEmbeddingProviderName()` |
 | `database/migrations/*-sync-embedding-dimension.ts` | New. Reconciles the pgvector column to the configured width |

@@ -5,14 +5,13 @@ import {
   toolJsonSchema,
   type ToolName,
 } from 'shared';
-import type { ToolSpec } from '../agent/providers/provider.interface';
 import { CalculateXirrTool } from './handlers/calculate-xirr.tool';
 import { CompareFundsTool } from './handlers/compare-funds.tool';
 import { GetAssetAllocationTool } from './handlers/get-asset-allocation.tool';
 import { GetHoldingsTool } from './handlers/get-holdings.tool';
 import { GetTransactionsTool } from './handlers/get-transactions.tool';
 import { SearchDocumentsTool } from './handlers/search-documents.tool';
-import type { ToolContext, ToolDefinition } from './tool.types';
+import type { ToolContext, ToolDefinition, ToolSpec } from './tool.types';
 
 export interface ToolDispatchResult {
   ok: boolean;
