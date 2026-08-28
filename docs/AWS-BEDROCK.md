@@ -227,6 +227,27 @@ app, but the bucket rule is the backstop:
 S3's minimum expiration granularity is 1 day, so this fires within 24–48h; the
 in-app sweep is what enforces the actual 24-hour bound.
 
+### Secrets, and one that will stop your boot
+
+Put `DATABASE_URL`, `PASSWORD_PRIVATE_KEY` and any provider keys in **Secrets
+Manager** (or SSM Parameter Store) and reference them from the task definition's
+`secrets` block — not `environment`, which is readable by anyone with
+`ecs:DescribeTaskDefinition`.
+
+`PASSWORD_PUBLIC_KEY` / `PASSWORD_PRIVATE_KEY` are **required** once
+`NODE_ENV=production`, which the Dockerfile sets. The API refuses to start
+without them, deliberately: the fallback keypair is per-process, so with two or
+more tasks a browser that fetched the public key from one gets
+`Could not read the encrypted password` from another — intermittently, in a way
+no single-instance test reproduces. Generate one pair and share it across tasks:
+
+```bash
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out priv.pem && openssl pkey -in priv.pem -pubout -out pub.pem
+```
+
+Store both PEMs as secrets. Rotating them invalidates public keys held by open
+browser tabs, so roll during a quiet window; a reload recovers.
+
 ### IAM for S3
 
 Add to the same task role:
@@ -283,6 +304,8 @@ establishes its own baseline rather than being judged against Anthropic-API numb
 | `expected 1024 dimensions, not 1536` from Postgres | `EMBEDDING_DIMENSIONS` changed without running `npm run migrate` |
 | Retrieval returns nothing after migrating | Column resized but corpus not rebuilt — run `npm run seed:corpus` |
 | Credentials work locally, fail in ECS | Task role missing the policy; task role ≠ task *execution* role |
+| Boot fails on `PASSWORD_PUBLIC_KEY / PASSWORD_PRIVATE_KEY are required` | Working as intended under `NODE_ENV=production` — generate and inject a stable pair (above) |
+| `Could not read the encrypted password`, intermittently | Two or more instances with different keypairs, or a browser tab holding a key from before a restart |
 
 ---
 
