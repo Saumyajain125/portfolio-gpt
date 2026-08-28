@@ -17,6 +17,8 @@ export interface ExtractorOptions {
 }
 
 const ISIN_RE = /ISIN[:\s]+([A-Z]{2}[A-Z0-9]{9}\d)/i;
+const OPENING_RE =
+  /opening\s+unit\s+balance[:\s]+([\d,]+\.\d+)/i;
 const CLOSING_RE =
   /closing\s+unit\s+balance[:\s]+([\d,]+\.\d+)/i;
 const CLOSING_NAV_RE =
@@ -112,6 +114,7 @@ export function extractStatement(
         rawName: rawName || line.trim(),
         isin: isinM[1].toUpperCase(),
         schemeCode: null,
+        openingUnits: 0,
         closingUnits: 0,
         closingNav: null,
         transactions: [],
@@ -120,6 +123,12 @@ export function extractStatement(
     }
 
     if (scheme) {
+      const openingM = OPENING_RE.exec(line);
+      if (openingM) {
+        scheme.openingUnits = parseIndianNumber(openingM[1]);
+        continue;
+      }
+
       const closingM = CLOSING_RE.exec(line);
       if (closingM) {
         scheme.closingUnits = parseIndianNumber(closingM[1]);

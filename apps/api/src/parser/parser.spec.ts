@@ -130,3 +130,76 @@ describe('reconciliation mismatch', () => {
     expect(warnings[0].code).toBe('ERR_RECONCILE');
   });
 });
+
+/**
+ * Every fixture above opens at 0.000, which is only true for a since-inception
+ * statement. A CAS normally covers a period, so any holding that predates
+ * `statement_from` opens non-zero — and reconciling the ledger against zero
+ * reported ERR_RECONCILE for every one of them.
+ */
+describe('opening balance (period statements)', () => {
+  const PERIOD_TEXT: PdfText = {
+    pages: [
+      [
+        'Consolidated Account Statement',
+        'CAMS - Computer Age Management Services',
+        '01-Apr-2023 To 31-Mar-2024',
+        '',
+        'HDFC Mutual Fund',
+        'Folio No: 12345678 / 90',
+        'HDFC Flexi Cap Fund - Growth ISIN: INF179K01608',
+        'Opening Unit Balance: 1,000.0000',
+        '10-Apr-2023 SIP Purchase 5,000.00 76.4526 65.4012 1,076.4526',
+        'Closing Unit Balance: 1,076.4526 NAV on 31-Mar-2024: INR 80.1234',
+      ].join('\n'),
+    ],
+  };
+
+  it('reads the stated opening balance', () => {
+    const s = extractCams(PERIOD_TEXT).folios[0].schemes[0];
+    expect(s.openingUnits).toBeCloseTo(1000, 4);
+    expect(s.closingUnits).toBeCloseTo(1076.4526, 4);
+  });
+
+  it('reconciles opening + ledger against closing, with no false warning', () => {
+    expect(reconcile(extractCams(PERIOD_TEXT))).toHaveLength(0);
+  });
+
+  it('still catches a genuine mismatch on a period statement', () => {
+    const bad = extractCams(PERIOD_TEXT);
+    bad.folios[0].schemes[0].closingUnits = 2000;
+    expect(reconcile(bad)[0].code).toBe('ERR_RECONCILE');
+  });
+
+  it('does not mistake the opening line for a transaction', () => {
+    expect(extractCams(PERIOD_TEXT).folios[0].schemes[0].transactions).toHaveLength(1);
+  });
+});
+
+/**
+ * The tie-break used to compare `indexOf('kfin')` with `indexOf('cams')`. Either
+ * can be -1 while its registrar still matched — "Computer Age Management"
+ * contains no "cams", "Karvy" no "kfin" — so a -1 won the comparison and
+ * selected the wrong registrar.
+ */
+describe('registrar detection when both are named', () => {
+  const head = (text: string): PdfText => ({ pages: [text] });
+
+  it('picks KFintech when only its expanded CAMS name appears', () => {
+    expect(
+      detectRegistrar(head('KFintech Consolidated Statement\nComputer Age Management Services')),
+    ).toBe('KFINTECH');
+  });
+
+  it('picks CAMS when CAMS is branded first', () => {
+    expect(
+      detectRegistrar(head('CAMS Consolidated Statement\nalso serviced by KFintech')),
+    ).toBe('CAMS');
+  });
+
+  it('picks KFintech from the Karvy alias against a CAMS mention', () => {
+    expect(detectRegistrar(head('Karvy Fintech statement\nCAMS boilerplate'))).toBe(
+      'KFINTECH',
+    );
+  });
+});

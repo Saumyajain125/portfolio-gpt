@@ -22,6 +22,12 @@ export interface ParsedScheme {
   rawName: string;
   isin: string | null;
   schemeCode: string | null; // filled by the normaliser
+  /**
+   * Stated "Opening Unit Balance". Non-zero whenever the statement covers a
+   * period rather than the whole history of the folio, which is the common case
+   * — reconciliation is against opening + ledger, not the ledger alone.
+   */
+  openingUnits: number;
   closingUnits: number; // stated "Closing Unit Balance"
   closingNav: number | null;
   transactions: ParsedTransaction[];
