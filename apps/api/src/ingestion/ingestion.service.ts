@@ -34,16 +34,23 @@ export class IngestionService {
     const fileHash = createHash('sha256').update(file.buffer).digest('hex');
 
     // Idempotent re-upload: same content for the same user reuses the row (FR-07).
+    //
+    // A failed attempt is not a result worth being idempotent about. Reusing it
+    // meant that once a statement had failed — wrong password, or a layout the
+    // parser could not yet read — re-uploading that same file could only ever
+    // replay the failure, with no way to retry from the UI after the cause was
+    // fixed. Only a successful parse short-circuits; a failure is retried.
     const existing = await this.documents.findOne({
       where: { userId, fileHash },
     });
-    if (existing) {
+    if (existing && existing.status !== 'FAILED') {
       return {
         documentId: existing.id,
         status: existing.status,
         duplicate: true,
       };
     }
+    if (existing) await this.delete(userId, existing.id);
 
     const documentId = randomUUID();
     const s3Key = `raw/${userId}/${documentId}.pdf`;
@@ -75,9 +82,18 @@ export class IngestionService {
     });
     if (!doc) throw new NotFoundException('Document not found.');
 
+    // Holdings written by *this* document, not everything the user owns. Counting
+    // per-user made the upload dialog report the demo portfolio's nine holdings
+    // as "9 holdings imported" for a statement that had produced none — the
+    // upload looked successful precisely when it had failed.
     const holdingsCount =
       doc.status === 'PARSED'
-        ? await this.holdings.count({ where: { userId } })
+        ? await this.holdings
+            .createQueryBuilder('h')
+            .innerJoin('folios', 'f', 'f.id = h.folio_id')
+            .where('h.user_id = :userId', { userId })
+            .andWhere('f.document_id = :documentId', { documentId })
+            .getCount()
         : 0;
 
     return {

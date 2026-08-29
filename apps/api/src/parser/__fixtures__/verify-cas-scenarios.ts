@@ -303,6 +303,28 @@ function check(
         : { ok: false, detail: `missing: ${missing.join(', ')}` };
     }
 
+    case 'cams-real-layout': {
+      // Each of these defeated the extractor on its own: the folio number ran
+      // into the PAN column, the scheme name kept the ARN and the RTA, the ISIN
+      // on its own line left the name empty, and the NAV was stranded on the
+      // line after the closing balance.
+      const folio = st.folios[0];
+      const s = schemes[0];
+      const problems: string[] = [];
+      if (folio?.folioNo !== '12345678/90') {
+        problems.push(`folioNo=${folio?.folioNo}`);
+      }
+      if (s?.rawName !== 'HDFC Flexi Cap Fund - Growth Plan') {
+        problems.push(`rawName=${s?.rawName}`);
+      }
+      if (s?.schemeCode !== '118955') problems.push(`code=${s?.schemeCode}`);
+      if (s?.closingNav !== 80.1234) problems.push(`nav=${s?.closingNav}`);
+      if (st.asOf !== '2024-03-31') problems.push(`asOf=${st.asOf}`);
+      return problems.length === 0
+        ? { ok: true, detail: 'folio, name, ISIN, NAV and as_of all read correctly' }
+        : { ok: false, detail: problems.join('; ') };
+    }
+
     default:
       return { ok: true, detail: 'no assertion' };
   }

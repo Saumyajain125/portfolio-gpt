@@ -30,6 +30,12 @@ export interface ParsedScheme {
   openingUnits: number;
   closingUnits: number; // stated "Closing Unit Balance"
   closingNav: number | null;
+  /**
+   * Valuation date from the "NAV on DD-Mon-YYYY" line, ISO. The statement header
+   * period is not always parseable on a real CAS, and `as_of` decides whether a
+   * holding is written at all — this is the per-scheme fallback.
+   */
+  closingNavDate: string | null;
   transactions: ParsedTransaction[];
 }
 

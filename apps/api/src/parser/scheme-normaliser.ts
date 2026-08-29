@@ -1,8 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { createHash } from 'node:crypto';
 import { Repository } from 'typeorm';
 import { Scheme } from '../database/entities';
-import type { ParsedStatement } from './types';
+import { cleanSchemeName } from './text';
+import type { ParsedFolio, ParsedScheme, ParsedStatement } from './types';
 
 /** Lowercased, punctuation-stripped form for fuzzy comparison. */
 function canon(s: string): string {
@@ -31,8 +33,31 @@ function similarity(a: string, b: string): number {
 }
 
 /**
+ * Name-only matching must clear this before it is trusted. The old 0.5 was low
+ * enough to confuse funds that differ only in the word that matters: "Nippon
+ * India Large Cap Fund" against seeded "Nippon India Small Cap Fund" scores
+ * exactly 0.5, so a real large-cap holding was written under the small-cap code
+ * and displayed under the wrong name and category.
+ *
+ * A wrong match is far worse than no match, and no match is no longer
+ * destructive now that unknown schemes are registered from the statement — so
+ * this is deliberately strict.
+ */
+const NAME_MATCH_THRESHOLD = 0.8;
+
+/**
  * Resolve raw statement scheme names to canonical scheme_codes (PRD §11.1
- * step 4). ISIN is authoritative; otherwise alias exact-match, then fuzzy name.
+ * step 4). ISIN is authoritative; otherwise alias exact-match, then a strict
+ * fuzzy name match within the same AMC.
+ *
+ * Anything still unresolved is registered as a new scheme from the statement
+ * itself. `holdings.scheme_code` carries an FK to `schemes`, so a scheme that
+ * doesn't resolve cannot be written — and the seeded catalogue is ten demo
+ * funds. Every real fund outside those ten was therefore skipped by the writer,
+ * which is why uploading a genuine CAS produced an empty sidebar. A CAS states
+ * the ISIN and the scheme name, which is all a `schemes` row needs; `category`
+ * is what we genuinely don't know, so it is recorded as 'unknown' rather than
+ * guessed.
  */
 @Injectable()
 export class SchemeNormaliser {
@@ -42,37 +67,98 @@ export class SchemeNormaliser {
 
   async normalise(statement: ParsedStatement): Promise<void> {
     const all = await this.schemes.find();
-    const byIsin = new Map(all.filter((s) => s.isin).map((s) => [s.isin, s]));
+    const byIsin = new Map(
+      all.filter((s) => s.isin).map((s) => [s.isin as string, s]),
+    );
 
     for (const folio of statement.folios) {
       for (const scheme of folio.schemes) {
-        scheme.schemeCode = this.match(scheme.isin, scheme.rawName, all, byIsin);
+        scheme.schemeCode =
+          this.match(scheme, folio, all, byIsin) ??
+          (await this.register(scheme, folio, all, byIsin));
       }
     }
   }
 
   private match(
-    isin: string | null,
-    rawName: string,
+    scheme: ParsedScheme,
+    folio: ParsedFolio,
     all: Scheme[],
-    byIsin: Map<string | null, Scheme>,
+    byIsin: Map<string, Scheme>,
   ): string | null {
-    if (isin && byIsin.has(isin)) return byIsin.get(isin)!.schemeCode;
+    if (scheme.isin && byIsin.has(scheme.isin)) {
+      return byIsin.get(scheme.isin)!.schemeCode;
+    }
 
-    const target = canon(rawName);
+    const target = canon(cleanSchemeName(scheme.rawName));
+    if (!target) return null;
 
     for (const s of all) {
       if (s.aliases.some((a) => canon(a) === target)) return s.schemeCode;
     }
 
+    // Name-only matching is confined to the folio's AMC. Two AMCs use much the
+    // same words for the same category of fund, so an unconstrained best-match
+    // across the whole catalogue is how funds end up filed under a competitor's
+    // scheme code.
+    const amc = canon(folio.amc);
     let best: { code: string; score: number } | null = null;
     for (const s of all) {
+      if (amc && canon(s.amc) !== amc) continue;
       const score = Math.max(
         similarity(target, canon(s.name)),
         ...s.aliases.map((a) => similarity(target, canon(a))),
       );
       if (!best || score > best.score) best = { code: s.schemeCode, score };
     }
-    return best && best.score >= 0.5 ? best.code : null;
+    return best && best.score >= NAME_MATCH_THRESHOLD ? best.code : null;
+  }
+
+  /**
+   * Insert a scheme discovered in the statement and return its code. Keyed on
+   * the ISIN where the CAS prints one — stable, unique, and what a later
+   * catalogue entry for the same fund would match on — and otherwise on a hash
+   * of the canonical name so re-uploads stay idempotent rather than accumulating
+   * a fresh row per parse.
+   */
+  private async register(
+    scheme: ParsedScheme,
+    folio: ParsedFolio,
+    all: Scheme[],
+    byIsin: Map<string, Scheme>,
+  ): Promise<string | null> {
+    const name = cleanSchemeName(scheme.rawName);
+    if (!scheme.isin && !canon(name)) return null;
+
+    const schemeCode =
+      scheme.isin ??
+      `CAS-${createHash('sha1').update(canon(name)).digest('hex').slice(0, 12)}`;
+
+    const row: Scheme = {
+      schemeCode,
+      name: name || schemeCode,
+      amc: folio.amc && folio.amc !== 'Unknown' ? folio.amc : 'Unknown',
+      category: 'unknown',
+      subCategory: null,
+      marketCap: null,
+      isin: scheme.isin,
+      aliases: name ? [name] : [],
+    };
+
+    // Concurrent parses can discover the same fund at the same time; the insert
+    // is a no-op if it is already there.
+    await this.schemes
+      .createQueryBuilder()
+      .insert()
+      .values(row)
+      .orIgnore()
+      .execute();
+
+    // Keep the in-memory catalogue current so a second folio holding the same
+    // fund resolves by ISIN instead of registering it again.
+    all.push(row);
+    if (row.isin) byIsin.set(row.isin, row);
+
+    return schemeCode;
   }
 }

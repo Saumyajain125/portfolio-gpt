@@ -89,6 +89,31 @@ export const SCENARIOS: Scenario[] = [
     ],
   },
   {
+    name: 'cams-real-layout',
+    intent:
+      'Detailed CAMS statement in the shape a real one extracts to: ISIN on its ' +
+      'own line under the scheme name, advisor ARN and servicing registrar on ' +
+      'the name line, folio line continuing into PAN/KYC columns, a ledger ' +
+      'column header, and the closing balance wrapped away from its NAV line.',
+    lines: [
+      'Consolidated Account Statement',
+      'CAMS - Computer Age Management Services Pvt Ltd',
+      'Statement Period: 01-Apr-2023 To 31-Mar-2024',
+      '',
+      'HDFC Mutual Fund',
+      'Folio No: 12345678 / 90 PAN: ABCDE1234F KYC: OK PAN: OK',
+      'HDFC Flexi Cap Fund - Growth Plan (Advisor: ARN-12345) Registrar : CAMS',
+      'ISIN: INF179K01608',
+      'Opening Unit Balance: 1,000.0000',
+      'Date Transaction Amount Units Price Unit Balance',
+      '10-Apr-2023 SIP Purchase 5,000.00 76.4526 65.4012 1,076.4526',
+      '15-Jan-2024 Redemption 3,000.00 40.0000 75.0000 1,036.4526',
+      'Closing Unit Balance: 1,036.4526',
+      'NAV on 31-Mar-2024: INR 80.1234',
+      'Market Value on 31-Mar-2024: INR 83,043.42',
+    ],
+  },
+  {
     name: 'reconcile-mismatch',
     intent:
       'Ledger that genuinely disagrees with the stated closing balance. Must ' +

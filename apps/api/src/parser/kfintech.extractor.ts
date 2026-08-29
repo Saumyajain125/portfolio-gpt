@@ -7,7 +7,7 @@ import type { ParsedStatement, PdfText } from './types';
  */
 const KFINTECH_OPTS: ExtractorOptions = {
   amcLine: /^(.+?Mutual Fund)\b/i,
-  folioLine: /folio\s*(?:no|number)[.:]?\s*([0-9][0-9/\s]*[0-9]|[0-9]+)/i,
+  folioLine: /folio\s*(?:no|number)[.:]?\s*(\d+(?:\s*[/-]\s*[0-9A-Za-z]+)?)/i,
 };
 
 export function extractKfintech(pdf: PdfText): ParsedStatement {

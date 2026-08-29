@@ -19,6 +19,11 @@ export function reconcile(statement: ParsedStatement): ParseWarning[] {
 
   for (const folio of statement.folios) {
     for (const scheme of folio.schemes) {
+      // A summary statement states positions and prints no ledger at all. There
+      // is nothing to reconcile against, and checking anyway would report every
+      // holding as a mismatch — the stated balance against an empty ledger.
+      if (scheme.transactions.length === 0) continue;
+
       const computed = scheme.transactions.reduce(
         (sum, txn) => sum + signedUnits(txn),
         scheme.openingUnits,
