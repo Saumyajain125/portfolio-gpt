@@ -33,24 +33,36 @@ export class IngestionService {
   ): Promise<UploadResult> {
     const fileHash = createHash('sha256').update(file.buffer).digest('hex');
 
-    // Idempotent re-upload: same content for the same user reuses the row (FR-07).
+    // Idempotent re-upload: same content for the same user reuses the row (FR-07)
+    // — but only when that row is an outcome worth reusing.
     //
-    // A failed attempt is not a result worth being idempotent about. Reusing it
-    // meant that once a statement had failed — wrong password, or a layout the
-    // parser could not yet read — re-uploading that same file could only ever
-    // replay the failure, with no way to retry from the UI after the cause was
-    // fixed. Only a successful parse short-circuits; a failure is retried.
+    // What counts is whether the document actually produced holdings, not what
+    // its status column says. A statement the parser could not read was recorded
+    // as PARSED with nothing in it, so re-uploading the very same file returned
+    // that empty row without ever running the parser again: the upload reported
+    // "0 holdings imported" instantly, and no amount of fixing the parser could
+    // change the answer. A prior attempt that yielded nothing is retried, and so
+    // is a FAILED one; only work still in flight or a parse that produced
+    // holdings short-circuits.
     const existing = await this.documents.findOne({
       where: { userId, fileHash },
     });
-    if (existing && existing.status !== 'FAILED') {
-      return {
-        documentId: existing.id,
-        status: existing.status,
-        duplicate: true,
-      };
+    if (existing) {
+      const inFlight =
+        existing.status === 'QUEUED' || existing.status === 'PARSING';
+      const produced =
+        existing.status === 'PARSED' &&
+        (await this.holdingsForDocument(userId, existing.id)) > 0;
+
+      if (inFlight || produced) {
+        return {
+          documentId: existing.id,
+          status: existing.status,
+          duplicate: true,
+        };
+      }
+      await this.delete(userId, existing.id);
     }
-    if (existing) await this.delete(userId, existing.id);
 
     const documentId = randomUUID();
     const s3Key = `raw/${userId}/${documentId}.pdf`;
@@ -82,18 +94,9 @@ export class IngestionService {
     });
     if (!doc) throw new NotFoundException('Document not found.');
 
-    // Holdings written by *this* document, not everything the user owns. Counting
-    // per-user made the upload dialog report the demo portfolio's nine holdings
-    // as "9 holdings imported" for a statement that had produced none — the
-    // upload looked successful precisely when it had failed.
     const holdingsCount =
       doc.status === 'PARSED'
-        ? await this.holdings
-            .createQueryBuilder('h')
-            .innerJoin('folios', 'f', 'f.id = h.folio_id')
-            .where('h.user_id = :userId', { userId })
-            .andWhere('f.document_id = :documentId', { documentId })
-            .getCount()
+        ? await this.holdingsForDocument(userId, documentId)
         : 0;
 
     return {
@@ -103,6 +106,23 @@ export class IngestionService {
       warnings: doc.warnings,
       errorCode: doc.errorCode,
     };
+  }
+
+  /**
+   * Holdings written by *this* document, not everything the user owns. Counting
+   * per-user made the upload dialog report the demo portfolio's nine holdings as
+   * "9 holdings imported" for a statement that had produced none.
+   */
+  private async holdingsForDocument(
+    userId: string,
+    documentId: string,
+  ): Promise<number> {
+    return this.holdings
+      .createQueryBuilder('h')
+      .innerJoin('folios', 'f', 'f.id = h.folio_id')
+      .where('h.user_id = :userId', { userId })
+      .andWhere('f.document_id = :documentId', { documentId })
+      .getCount();
   }
 
   /** Delete a statement and its derived data; raw object removed too (§17.3). */

@@ -6,8 +6,10 @@ import { encryptPassword } from '../lib/crypto';
 import {
   AlertIcon,
   CheckIcon,
+  ChevronIcon,
   CloseIcon,
   DocIcon,
+  ExternalIcon,
   LockIcon,
   SpinnerIcon,
   UploadIcon,
@@ -303,6 +305,8 @@ export function UploadDialog({
               </div>
             )}
 
+            <HowToGetCas />
+
             <button
               type="submit"
               disabled={!file || !password || busy}
@@ -318,6 +322,75 @@ export function UploadDialog({
           </form>
         )}
       </div>
+    </div>
+  );
+}
+
+/**
+ * Where the file actually comes from. "Consolidated account statement" is a
+ * specific document from a specific place, and someone who has never requested
+ * one has no way to guess that it arrives by email rather than downloading from
+ * a fund house — the upload box on its own is a dead end for them.
+ */
+function HowToGetCas() {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div className="rounded-card border border-line bg-raised/40">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-muted transition-colors hover:text-ink"
+      >
+        <ChevronIcon
+          className={`size-3.5 shrink-0 transition-transform ${open ? 'rotate-90' : ''}`}
+        />
+        Don&rsquo;t have a CAS? Here&rsquo;s how to get one
+      </button>
+
+      {open && (
+        <div className="space-y-3 border-t border-line px-3 py-3 text-xs leading-relaxed text-muted">
+          <div>
+            <p className="font-medium text-ink">
+              CAMS + KFintech, all fund houses
+            </p>
+            <ol className="mt-1.5 list-decimal space-y-1 pl-4">
+              <li>
+                Open{' '}
+                <a
+                  href="https://www.camsonline.com/Investors/Statements/Consolidated-Account-Statement"
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className="inline-flex items-center gap-1 text-accent hover:underline"
+                >
+                  camsonline.com
+                  <ExternalIcon className="size-3" />
+                </a>
+              </li>
+              <li>
+                Choose <span className="text-ink">Statement Type: Detailed</span>{' '}
+                — it includes your transaction history, which a summary does not.
+              </li>
+              <li>
+                Set the period from <span className="text-ink">01-Jan-1990</span>{' '}
+                to today to get everything.
+              </li>
+              <li>
+                Enter your email and set a password — that password is the one you
+                type above.
+              </li>
+              <li>The PDF arrives by email in a few minutes.</li>
+            </ol>
+          </div>
+
+          <p className="border-t border-line pt-2.5">
+            <span className="font-medium text-ink">Summary works too</span>, but it
+            lists only current positions — no transaction history, so returns
+            (XIRR) and invested amounts can&rsquo;t be calculated from it.
+          </p>
+        </div>
+      )}
     </div>
   );
 }
