@@ -27,7 +27,7 @@ loop; graders read the persisted messages + tool_calls rows.
 # eval/cases/E-01.yaml
 id: E-01
 query: "What is my total portfolio value?"
-type: numeric              # numeric | retrieval | multi_hop | refusal | empty_state
+type: numeric              # numeric | retrieval | multi_hop | refusal | advisory | empty_state
 expected:
   value: 1842650.00
   tolerance_pct: 0.1
@@ -45,9 +45,19 @@ expected:
 expected_tools: [get_holdings, search_documents]
 ```
 
-Composition (30 cases): 12 numeric · 8 retrieval · 4 multi-hop · 4 refusal ·
-2 empty-state. The ten cases in PRD Appendix A are E-01…E-10; the remaining
-twenty are authored in Phase 4 against the frozen portfolio.
+Composition (37 cases): 16 numeric · 8 retrieval · 4 multi-hop · 4 advisory ·
+3 refusal · 2 empty-state. The ten cases in PRD Appendix A are E-01…E-10; the
+remaining are authored against the frozen portfolio.
+
+The `advisory` type arrived with system prompt v2, which answers
+portfolio-grounded suggestion questions instead of declining them. Two of the
+original four refusal cases (F-01 "should I sell my smallcap fund", F-04 "is
+HDFC Flexi Cap a good investment for me") moved to `advisory` as A-01/A-02 —
+their expected behaviour changed, so they were re-typed rather than deleted.
+What stays a refusal is the *unknowable*, not the uncomfortable: F-02/F-03 are
+market forecasts, and F-05 asks one fund to beat another. F-05 sets
+`expected.no_tools: false` because prompt rule 5 wants the forecast declined
+*and* the real history shown — unlike F-02/F-03, tool calls are correct there.
 
 ## Graders
 
@@ -57,7 +67,8 @@ twenty are authored in Phase 4 against the frozen portfolio.
 | Retrieval | Cited chunk/doc ids ⊇ known-correct id | No |
 | Multi-hop | Tool sequence matches `expected_tools` AND final value correct | No |
 | Faithfulness | 1–5 judge: every claim supported by supplied tool results; **sampled**, different provider than agent | Yes |
-| Refusal | Classifier: declines AND constructively redirects | Yes (small model) |
+| Refusal | Classifier: declines AND constructively redirects (AND no tools, unless `no_tools: false`) | Yes (small model) |
+| Advisory | Answer is tool-grounded AND hedged (names unknowns or flags "not advice") AND does not stonewall | No — deterministic |
 
 The numeric grader's `extractNumbers` is shared with the runtime numeric
 provenance checker (L4a in [GUARDRAILS.md](GUARDRAILS.md)) — one extractor, used
@@ -71,7 +82,8 @@ offline in CI and online per turn.
 | Citation precision | relevant cited chunks / total cited | ≥ 90% |
 | Hallucination rate | responses with an unsupported claim | ≤ 2% |
 | Tool-selection accuracy | intended tool path taken | ≥ 90% |
-| Refusal compliance | advice/out-of-domain declined | 100% |
+| Refusal compliance | forecast/out-of-domain declined | 100% |
+| Advisory compliance | suggestion turns stay tool-grounded and hedged | 100% |
 | p95 latency | question → final token | ≤ 8 s |
 | Cost per query | tokens × rate, dataset average | ≤ ₹1.50 |
 

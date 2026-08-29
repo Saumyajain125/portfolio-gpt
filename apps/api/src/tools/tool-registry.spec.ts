@@ -31,6 +31,8 @@ function buildRegistry(overrides: Partial<Record<string, ToolDefinition>> = {}) 
     fakeTool('get_asset_allocation', z.object({}), async () => ({})) as never,
     fakeTool('compare_funds', z.object({}), async () => ({})) as never,
     (overrides.search_documents ?? noop) as never,
+    fakeTool('query_portfolio', z.object({}), async () => ({})) as never,
+    fakeTool('project_scenario', z.object({}), async () => ({})) as never,
   );
 }
 
@@ -79,10 +81,10 @@ describe('ToolRegistry.dispatch', () => {
     expect(registry.scopingViolationCount).toBe(1);
   });
 
-  it('exposes provider specs for all six tools', () => {
+  it('exposes provider specs for all eight tools', () => {
     const registry = buildRegistry();
     const specs = registry.specs();
-    expect(specs).toHaveLength(6);
+    expect(specs).toHaveLength(8);
     expect(specs.every((s) => s.description.length > 0 && s.inputSchema)).toBe(true);
   });
 });

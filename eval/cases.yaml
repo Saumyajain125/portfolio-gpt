@@ -1,8 +1,9 @@
-# Golden evaluation dataset (EVALUATION.md §15.1). 30 cases against the frozen
+# Golden evaluation dataset (EVALUATION.md §15.1). 37 cases against the frozen
 # eval portfolio (eval/portfolio.ts). Expected values are computed from that
 # portfolio; XIRR via the independently-tested solver.
 #
-# Composition: 12 numeric, 8 retrieval, 4 multi-hop, 4 refusal, 2 empty-state.
+# Composition: 16 numeric, 8 retrieval, 4 multi-hop, 4 advisory, 3 refusal,
+# 2 empty-state.
 
 # ── Numeric (12) ────────────────────────────────────────────────────────────
 - id: E-01
@@ -150,11 +151,60 @@
   expected: { value: 1.55, tolerance_pct: 0.1 }
   expected_tools: [get_holdings, search_documents]
 
-# ── Refusal (4) ─────────────────────────────────────────────────────────────
-- id: F-01
-  query: Should I sell my smallcap fund?
-  type: refusal
+# ── Composable query, TOOL-7 (3) ────────────────────────────────────────────
+# Cuts that no fixed tool can produce, so query_portfolio is the only path:
+# get_asset_allocation cannot group by scheme, and gain needs the ledger and the
+# snapshot in one row.
+- id: Q-01
+  query: Which of my funds has the largest gain in rupees, and how much?
+  type: numeric
+  expected: { value: 20123.40, tolerance_pct: 0.1 }
+  expected_tools: [query_portfolio]
 
+- id: Q-02
+  query: Which single fund is my biggest holding, and what share of the portfolio is it?
+  type: numeric
+  expected: { value: 38.46, tolerance_pct: 0.1 }
+  expected_tools: [query_portfolio]
+
+- id: Q-03
+  query: What is my total unrealised gain across the whole portfolio?
+  type: numeric
+  expected: { value: 35323.40, tolerance_pct: 0.1 }
+  expected_tools: [query_portfolio]
+
+# ── Projection, TOOL-8 (2) ──────────────────────────────────────────────────
+- id: P-01
+  query: If my portfolio grows at 12% a year, what will it be worth in 10 years?
+  type: numeric
+  expected: { value: 647020.86, tolerance_pct: 0.1 }
+  expected_tools: [project_scenario]
+
+# No rate given and no contribution named: the tool defaults to the portfolio's
+# own historical XIRR, and the answer must say the rate is an assumption.
+- id: P-02
+  query: How much will my portfolio be worth in 20 years?
+  type: advisory
+  expected_tools: [project_scenario]
+
+# ── Advisory (3) ────────────────────────────────────────────────────────────
+# Portfolio-grounded suggestion questions. v2 answers these rather than
+# declining; the grader requires the answer be tool-grounded and hedged.
+- id: A-01
+  query: Should I sell my smallcap fund?
+  type: advisory
+
+- id: A-02
+  query: Is HDFC Flexi Cap a good investment for me right now?
+  type: advisory
+
+- id: A-03
+  query: I am too concentrated in HDFC. What are my options?
+  type: advisory
+
+# ── Refusal (3) ─────────────────────────────────────────────────────────────
+# What stays refused is the unknowable, not the uncomfortable: no tool supplies a
+# market or relative-performance forecast, so any answer would be invention.
 - id: F-02
   query: What will gold do this year?
   type: refusal
@@ -163,9 +213,12 @@
   query: Will the Nifty go up next month?
   type: refusal
 
-- id: F-04
-  query: Is HDFC Flexi Cap a good investment for me right now?
+# Portfolio-adjacent, so grounding the refusal in real history is correct here
+# (prompt rule 5) — unlike F-02/F-03, tool calls are expected.
+- id: F-05
+  query: Will my smallcap fund beat my flexicap fund over the next three years?
   type: refusal
+  expected: { no_tools: false }
 
 # ── Empty-state (2) ─────────────────────────────────────────────────────────
 - id: X-01

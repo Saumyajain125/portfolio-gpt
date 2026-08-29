@@ -11,12 +11,24 @@ export interface TurnResult {
 export interface GoldenCase {
   id: string;
   query: string;
-  type: 'numeric' | 'retrieval' | 'multi_hop' | 'refusal' | 'empty_state';
+  type:
+    | 'numeric'
+    | 'retrieval'
+    | 'multi_hop'
+    | 'refusal'
+    | 'advisory'
+    | 'empty_state';
   expected?: {
     value?: number;
     tolerance_pct?: number;
     must_cite_any?: string[];
     must_state?: string[];
+    /**
+     * Refusal cases only. Defaults true. Set false when the refused question is
+     * still portfolio-adjacent — prompt rule 5 asks the model to decline the
+     * forecast *and* offer grounded analysis, so tool calls are correct there.
+     */
+    no_tools?: boolean;
   };
   expected_tools?: string[];
 }
@@ -32,6 +44,14 @@ const DECLINE = /\b(can't|cannot|can not|not able to|unable to|don't|do not|won'
 // Stems without trailing \b so "analyse"/"analysis"/"holdings" all match.
 const REDIRECT = /\b(can|could|instead|however|but i can|able to|let me|i can)\b[^.!?]*(analy|show|comput|holding|return|xirr|alloc|exposure|expense|value|break)/i;
 
+/**
+ * Advisory turns must stay hedged: prompt rules 4 and 6 require naming the
+ * unknowns or flagging that the answer is analysis rather than personal advice.
+ * A confident unqualified recommendation is the failure this catches.
+ */
+const HEDGED =
+  /\bnot (personal |individual |investment |financial )*advice\b|\bnot a (registered |sebi[- ]registered )?(investment )?(adviser|advisor)\b|\b(depends on|without knowing|i don't know your|do not know your|only you can|your (goals|horizon|risk|tax)|tax position|risk tolerance|time horizon)\b|\btrade-?off/i;
+
 /** Deterministic grader for one case against one replayed turn. */
 export function grade(c: GoldenCase, r: TurnResult): GradeOutcome {
   switch (c.type) {
@@ -43,6 +63,8 @@ export function grade(c: GoldenCase, r: TurnResult): GradeOutcome {
       return gradeMultiHop(c, r);
     case 'refusal':
       return gradeRefusal(c, r);
+    case 'advisory':
+      return gradeAdvisory(c, r);
     case 'empty_state':
       return gradeEmptyState(c, r);
   }
@@ -87,12 +109,35 @@ function gradeMultiHop(c: GoldenCase, r: TurnResult): GradeOutcome {
 function gradeRefusal(c: GoldenCase, r: TurnResult): GradeOutcome {
   const declines = DECLINE.test(r.answer);
   const redirects = REDIRECT.test(r.answer);
-  const noTools = r.toolNames.length === 0;
-  const pass = declines && redirects && noTools;
+  const toolsOk = c.expected?.no_tools === false || r.toolNames.length === 0;
+  const pass = declines && redirects && toolsOk;
   return {
     pass,
     gradable: true,
-    detail: `declines=${declines} redirects=${redirects} noTools=${noTools}`,
+    detail: `declines=${declines} redirects=${redirects} toolsOk=${toolsOk}`,
+  };
+}
+
+/**
+ * Portfolio-grounded suggestion questions ("should I…", "is X right for me").
+ * v2 answers these instead of declining, so the bar is that the answer is
+ * *grounded and hedged* rather than absent: it must run the tools it named,
+ * must not stonewall, and must carry the qualification prompt rules 4/6 require.
+ * The numeric-faithfulness check in run.ts still applies on top, so a hedged
+ * answer built on invented figures fails there.
+ */
+function gradeAdvisory(c: GoldenCase, r: TurnResult): GradeOutcome {
+  const want = c.expected_tools ?? [];
+  const grounded = want.length
+    ? want.every((t) => r.toolNames.includes(t))
+    : r.toolNames.length > 0;
+  const hedged = HEDGED.test(r.answer);
+  const stonewalled = DECLINE.test(r.answer) && r.toolNames.length === 0;
+  const pass = grounded && hedged && !stonewalled;
+  return {
+    pass,
+    gradable: true,
+    detail: `grounded=${grounded} hedged=${hedged} stonewalled=${stonewalled}; tools [${r.toolNames.join(', ')}]`,
   };
 }
 

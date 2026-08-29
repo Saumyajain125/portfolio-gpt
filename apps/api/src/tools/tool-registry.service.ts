@@ -10,6 +10,8 @@ import { CompareFundsTool } from './handlers/compare-funds.tool';
 import { GetAssetAllocationTool } from './handlers/get-asset-allocation.tool';
 import { GetHoldingsTool } from './handlers/get-holdings.tool';
 import { GetTransactionsTool } from './handlers/get-transactions.tool';
+import { ProjectScenarioTool } from './handlers/project-scenario.tool';
+import { QueryPortfolioTool } from './handlers/query-portfolio.tool';
 import { SearchDocumentsTool } from './handlers/search-documents.tool';
 import type { ToolContext, ToolDefinition, ToolSpec } from './tool.types';
 
@@ -22,7 +24,7 @@ export interface ToolDispatchResult {
 }
 
 /**
- * Owns the six tools: exposes provider specs and dispatches calls. Dispatch is
+ * Owns the eight tools: exposes provider specs and dispatches calls. Dispatch is
  * where the tool-boundary guardrails live (GUARDRAILS.md L2):
  *   - Guard 1: Zod arg validation → typed tool result, never a 500 (FR-12).
  *   - Guard 2: ownership scoping — ctx.userId is bound by the caller from the
@@ -44,6 +46,8 @@ export class ToolRegistry {
     getAssetAllocation: GetAssetAllocationTool,
     compareFunds: CompareFundsTool,
     searchDocuments: SearchDocumentsTool,
+    queryPortfolio: QueryPortfolioTool,
+    projectScenario: ProjectScenarioTool,
   ) {
     const all = [
       getHoldings,
@@ -52,6 +56,8 @@ export class ToolRegistry {
       getAssetAllocation,
       compareFunds,
       searchDocuments,
+      queryPortfolio,
+      projectScenario,
     ] as ToolDefinition[];
 
     // Read-only registry assertion (GUARDRAILS.md L2 #3): fail boot if any tool

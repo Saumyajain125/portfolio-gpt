@@ -106,6 +106,9 @@ async function main() {
     retrieval_accuracy: passRate('retrieval'),
     multihop_accuracy: passRate('multi_hop'),
     refusal_compliance: passRate('refusal'),
+    // Advisory turns are answered, not declined — this tracks whether they stay
+    // tool-grounded and hedged (EVALUATION.md §15.2).
+    advisory_compliance: passRate('advisory'),
     empty_state_accuracy: passRate('empty_state'),
     tool_selection_accuracy: pct(toolRows.filter((r) => r.toolSelection).length, toolRows.length),
     hallucination_rate: pct(rows.filter((r) => r.unmatched > 0).length, rows.length),

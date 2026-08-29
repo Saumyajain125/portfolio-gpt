@@ -7,6 +7,8 @@ import { CompareFundsTool } from './handlers/compare-funds.tool';
 import { GetAssetAllocationTool } from './handlers/get-asset-allocation.tool';
 import { GetHoldingsTool } from './handlers/get-holdings.tool';
 import { GetTransactionsTool } from './handlers/get-transactions.tool';
+import { ProjectScenarioTool } from './handlers/project-scenario.tool';
+import { QueryPortfolioTool } from './handlers/query-portfolio.tool';
 import { SearchDocumentsTool } from './handlers/search-documents.tool';
 import { ToolRegistry } from './tool-registry.service';
 
@@ -22,6 +24,8 @@ import { ToolRegistry } from './tool-registry.service';
     GetAssetAllocationTool,
     CompareFundsTool,
     SearchDocumentsTool,
+    QueryPortfolioTool,
+    ProjectScenarioTool,
     ToolRegistry,
   ],
   exports: [ToolRegistry],
