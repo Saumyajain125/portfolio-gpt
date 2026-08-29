@@ -6,7 +6,7 @@
     "targets": {
       "dev": {
         "options": {
-          "command": "next dev --port 3000"
+          "command": "next dev --port 3002"
         }
       },
       "start": {
