@@ -76,6 +76,9 @@ async function main() {
   console.log(`\n${'='.repeat(72)}\nexternal_ref collision (write path)`);
   failures += await checkWritePath(ds, dir);
 
+  console.log(`\n${'='.repeat(72)}\ndemo portfolio vs a real statement`);
+  failures += await checkDemoIsolation(ds, dir);
+
   // Wrong password must be a typed parse error, not a crash.
   console.log(`\n${'='.repeat(72)}\nwrong-password`);
   try {
@@ -155,6 +158,89 @@ async function checkWritePath(
     return ok ? 0 : 1;
   } finally {
     await runner.rollbackTransaction(); // leave the dev database as we found it
+    await runner.release();
+  }
+}
+
+/**
+ * Demo and real portfolios must never coexist for one user: the tools read a
+ * single MAX(as_of), so a leftover demo holding blends synthetic positions into
+ * a real answer. Seeding the demo also used to delete every folio, holding and
+ * transaction the user owned — destroying an uploaded portfolio outright.
+ *
+ * Runs in a rolled-back transaction, so the dev database is untouched.
+ */
+async function checkDemoIsolation(
+  ds: typeof AppDataSource,
+  dir: string,
+): Promise<number> {
+  const parser = new CasParserService(
+    new PdfTextExtractor(),
+    new SchemeNormaliser(ds.getRepository(Scheme)),
+  );
+  const { statement } = await parser.parse(
+    readFileSync(join(dir, 'one-folio-two-schemes.pdf')),
+    PASSWORD,
+  );
+
+  const runner = ds.createQueryRunner();
+  await runner.connect();
+  await runner.startTransaction();
+  try {
+    const [{ id: userId }] = await runner.query(
+      `INSERT INTO users (kind) VALUES ('demo') RETURNING id`,
+    );
+
+    // Stand in for a seeded demo portfolio: one document under the sentinel key.
+    const [{ id: demoDoc }] = await runner.query(
+      `INSERT INTO documents (user_id, s3_key, file_hash, status)
+       VALUES ($1, 'demo', $2, 'PARSED') RETURNING id`,
+      [userId, `demo-${userId}`],
+    );
+    const [{ id: demoFolio }] = await runner.query(
+      `INSERT INTO folios (user_id, document_id, folio_no, amc)
+       VALUES ($1, $2, 'DEMO1001', 'Demo AMC') RETURNING id`,
+      [userId, demoDoc],
+    );
+    await runner.query(
+      `INSERT INTO holdings (user_id, folio_id, scheme_code, units, nav, as_of)
+       VALUES ($1, $2, '118955', 100, 50, '2024-03-31')`,
+      [userId, demoFolio],
+    );
+
+    const [{ id: realDoc }] = await runner.query(
+      `INSERT INTO documents (user_id, s3_key, file_hash, status)
+       VALUES ($1, $2, $3, 'PARSED') RETURNING id`,
+      [userId, `raw/${userId}/real.pdf`, `real-${Date.now()}`],
+    );
+
+    const writer = new PortfolioWriter({
+      transaction: (fn: (m: unknown) => Promise<void>) => fn(runner.manager),
+    } as never);
+    await writer.write(userId, realDoc, statement);
+
+    const [after] = await runner.query(
+      `SELECT
+         (SELECT COUNT(*)::int FROM documents WHERE user_id=$1 AND s3_key='demo') AS demo_docs,
+         (SELECT COUNT(*)::int FROM folios WHERE user_id=$1 AND folio_no='DEMO1001') AS demo_folios,
+         (SELECT COUNT(*)::int FROM holdings WHERE user_id=$1) AS holdings`,
+      [userId],
+    );
+
+    const ok = after.demo_docs === 0 && after.demo_folios === 0 && after.holdings === 2;
+    console.log(
+      `  after real upload: demoDocs=${after.demo_docs} demoFolios=${after.demo_folios} holdings=${after.holdings} (expect 0/0/2)`,
+    );
+    console.log(
+      `  ${ok ? 'PASS' : 'FAIL'}: ${
+        ok
+          ? 'the real statement evicted the demo portfolio and left only its own holdings'
+          : 'demo rows survived a real upload — answers would blend the two'
+      }`,
+    );
+    return ok ? 0 : 1;
+  } finally {
+    await runner.rollbackTransaction();
     await runner.release();
   }
 }

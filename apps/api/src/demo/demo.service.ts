@@ -18,9 +18,20 @@ function externalRef(userId: string, folioNo: string, date: string, type: string
 }
 
 /**
+ * The demo portfolio is written under a document with this sentinel s3_key, so
+ * demo-origin rows stay distinguishable from an uploaded statement's. Folios
+ * cascade from the document and holdings/transactions from the folio, so
+ * deleting it removes the whole demo portfolio and nothing else.
+ */
+export const DEMO_S3_KEY = 'demo';
+
+/**
  * Loads the synthetic demo portfolio into a session user's account (FR-30).
- * Idempotent: clears any prior demo data for that user first, so re-seeding is
- * safe. A synthetic document row satisfies the folio → document FK.
+ *
+ * Demo and real data must never commingle: the tools read a single `MAX(as_of)`
+ * per user, so a demo holding sitting alongside an uploaded one silently answers
+ * questions from a blend of the two. Seeding therefore clears prior *demo* rows
+ * only, and PortfolioWriter drops the demo portfolio when a real statement lands.
  */
 @Injectable()
 export class DemoService {
@@ -28,14 +39,18 @@ export class DemoService {
 
   async seed(userId: string): Promise<DemoSeedResult> {
     await this.db.transaction(async (tx) => {
-      await tx.query('DELETE FROM transactions WHERE user_id = $1', [userId]);
-      await tx.query('DELETE FROM holdings WHERE user_id = $1', [userId]);
-      await tx.query('DELETE FROM folios WHERE user_id = $1', [userId]);
+      // Scoped to the demo document. This previously deleted every folio,
+      // holding and transaction the user owned, so loading the demo destroyed
+      // a real uploaded portfolio outright.
+      await tx.query('DELETE FROM documents WHERE user_id = $1 AND s3_key = $2', [
+        userId,
+        DEMO_S3_KEY,
+      ]);
 
       const docId = randomUUID();
       await tx.query(
         `INSERT INTO documents (id, user_id, s3_key, file_hash, status, registrar, statement_to)
-         VALUES ($1, $2, 'demo', $3, 'PARSED', 'CAMS', $4)`,
+         VALUES ($1, $2, '${DEMO_S3_KEY}', $3, 'PARSED', 'CAMS', $4)`,
         [docId, userId, `demo-${userId}`, DEMO_AS_OF],
       );
 

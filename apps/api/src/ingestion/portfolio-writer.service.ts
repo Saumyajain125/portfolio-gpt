@@ -3,6 +3,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { createHash } from 'node:crypto';
 import { DataSource } from 'typeorm';
 import { Folio, Holding, Transaction } from '../database/entities';
+import { DEMO_S3_KEY } from '../demo/demo.service';
 import { signedAmount, type ParsedStatement } from '../parser/types';
 
 export interface WriteResult {
@@ -57,6 +58,17 @@ export class PortfolioWriter {
     };
 
     await this.dataSource.transaction(async (tx) => {
+      // A real statement supersedes the demo portfolio. The tools read a single
+      // MAX(as_of) per user, so leaving demo holdings in place would answer
+      // questions from a blend of synthetic and real positions — with no way for
+      // the user to tell, and no way to clear it from the UI. Deleting the demo
+      // document cascades its folios, holdings and transactions; a user who
+      // never seeded the demo has nothing to delete.
+      await tx.query(
+        `DELETE FROM documents WHERE user_id = $1 AND s3_key = $2 AND id <> $3`,
+        [userId, DEMO_S3_KEY, documentId],
+      );
+
       for (const folio of statement.folios) {
         const folioRow = await tx
           .getRepository(Folio)
