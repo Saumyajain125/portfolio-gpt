@@ -31,6 +31,19 @@ export interface GoldenCase {
     no_tools?: boolean;
   };
   expected_tools?: string[];
+  /**
+   * A second acceptable tool path. Some questions have more than one correct
+   * route — ranking funds by return is one grouped query_portfolio call or a
+   * get_holdings walk with a calculate_xirr per fund — and grading the older
+   * path as the only correct one marks the better route wrong.
+   */
+  expected_tools_alt?: string[];
+  /**
+   * Regexes the answer must NOT match. Tool names and "you can use X" belong to
+   * the plumbing: the user cannot call tools and does not know they exist, so an
+   * answer that names one has leaked its own internals.
+   */
+  forbid_answer_patterns?: string[];
 }
 
 export interface GradeOutcome {
@@ -93,16 +106,35 @@ function gradeRetrieval(c: GoldenCase, r: TurnResult): GradeOutcome {
   };
 }
 
+/** First forbidden pattern the answer matches, or null. */
+export function leakedInternals(c: GoldenCase, answer: string): string | null {
+  for (const pattern of c.forbid_answer_patterns ?? []) {
+    if (new RegExp(pattern, 'i').test(answer)) return pattern;
+  }
+  return null;
+}
+
 function gradeMultiHop(c: GoldenCase, r: TurnResult): GradeOutcome {
   const want = c.expected_tools ?? [];
-  const tookAll = want.every((t) => r.toolNames.includes(t));
+  const alt = c.expected_tools_alt;
+  const took = (path: string[]) => path.every((t) => r.toolNames.includes(t));
+  const tookAll = took(want) || (alt != null && took(alt));
+
   const valueOk =
     c.expected?.value == null || numberMatches(r.answer, c.expected.value, c.expected.tolerance_pct ?? 0.1);
-  const pass = tookAll && valueOk;
+  const leaked = leakedInternals(c, r.answer);
+  const pass = tookAll && valueOk && leaked == null;
+
+  const expectedLabel = alt
+    ? `[${want.join(', ')}] or [${alt.join(', ')}]`
+    : `[${want.join(', ')}]`;
   return {
     pass,
     gradable: true,
-    detail: `tools [${r.toolNames.join(', ')}] vs expected [${want.join(', ')}]; value ${valueOk ? 'ok' : 'missing'}`,
+    detail:
+      `tools [${r.toolNames.join(', ')}] vs expected ${expectedLabel}; ` +
+      `value ${valueOk ? 'ok' : 'missing'}` +
+      (leaked ? `; answer leaked internals (/${leaked}/)` : ''),
   };
 }
 
@@ -154,5 +186,8 @@ function gradeEmptyState(c: GoldenCase, r: TurnResult): GradeOutcome {
 /** Tool-selection accuracy: did the intended tool path run (any type with expected_tools)? */
 export function toolSelectionPass(c: GoldenCase, r: TurnResult): boolean | null {
   if (!c.expected_tools) return null;
-  return c.expected_tools.every((t) => r.toolNames.includes(t));
+  const took = (path: string[]) => path.every((t) => r.toolNames.includes(t));
+  // Either accepted route counts as correct selection, for the same reason
+  // gradeMultiHop accepts both.
+  return took(c.expected_tools) || (c.expected_tools_alt != null && took(c.expected_tools_alt));
 }

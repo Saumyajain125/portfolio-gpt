@@ -45,7 +45,7 @@ expected:
 expected_tools: [get_holdings, search_documents]
 ```
 
-Composition (37 cases): 16 numeric · 8 retrieval · 4 multi-hop · 4 advisory ·
+Composition (38 cases): 16 numeric · 8 retrieval · 5 multi-hop · 4 advisory ·
 3 refusal · 2 empty-state. The ten cases in PRD Appendix A are E-01…E-10; the
 remaining are authored against the frozen portfolio.
 
@@ -54,6 +54,15 @@ portfolio-grounded suggestion questions instead of declining them. Two of the
 original four refusal cases (F-01 "should I sell my smallcap fund", F-04 "is
 HDFC Flexi Cap a good investment for me") moved to `advisory` as A-01/A-02 —
 their expected behaviour changed, so they were re-typed rather than deleted.
+Two grader fields exist for answer *shape* rather than content.
+`expected_tools_alt` accepts a second correct tool path — ranking funds by
+return is one grouped `query_portfolio` call or a `get_holdings` walk with a
+`calculate_xirr` per fund, and grading the older route as the only correct one
+marks the better one wrong. `forbid_answer_patterns` fails an answer that names
+a tool or tells the user to run one: the user cannot call tools and does not
+know they exist, so an answer mentioning one has leaked its own plumbing. M-05
+guards exactly that regression.
+
 What stays a refusal is the *unknowable*, not the uncomfortable: F-02/F-03 are
 market forecasts, and F-05 asks one fund to beat another. F-05 sets
 `expected.no_tools: false` because prompt rule 5 wants the forecast declined

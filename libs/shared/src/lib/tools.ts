@@ -458,9 +458,12 @@ export const TOOL_SCHEMAS: Record<ToolName, { schema: z.ZodType; description: st
     schema: calculateXirrInput,
     description:
       'Annualised return (XIRR) over the cashflow series, computed in TypeScript. ' +
-      'Use for "my return", "how have I done" at portfolio, category, or scheme ' +
-      'scope. The returned percentage is final — never recompute it. For raw ' +
-      'cashflows use get_transactions.',
+      'Use for ONE scope at a time: the whole portfolio, one category, or one ' +
+      'named fund. The returned percentage is final — never recompute it. ' +
+      'For the return of EVERY fund, several funds, or the best and worst ' +
+      'performers, do not call this once per fund — call query_portfolio with ' +
+      'group_by ["scheme"] and measures ["xirr_pct","current_value"], which ' +
+      'returns them all in one result. For raw cashflows use get_transactions.',
   },
   get_asset_allocation: {
     schema: getAssetAllocationInput,

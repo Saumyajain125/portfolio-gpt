@@ -128,17 +128,37 @@
   expected_tools: [search_documents]
 
 # ── Multi-hop (4) ───────────────────────────────────────────────────────────
+# Ranking funds by return was a get_holdings + per-fund calculate_xirr walk
+# before query_portfolio existed. One grouped call now answers it, and grading
+# the old path as the only correct one marks the better route wrong — so both
+# are accepted and the value still has to be right.
 - id: M-01
   query: Which of my funds has performed best?
   type: multi_hop
   expected: { value: 33.54, tolerance_pct: 0.1 }
-  expected_tools: [get_holdings, calculate_xirr]
+  expected_tools: [query_portfolio]
+  expected_tools_alt: [get_holdings, calculate_xirr]
 
 - id: M-02
   query: Which of my funds has performed worst?
   type: multi_hop
   expected: { value: 4.53, tolerance_pct: 0.1 }
-  expected_tools: [get_holdings, calculate_xirr]
+  expected_tools: [query_portfolio]
+  expected_tools_alt: [get_holdings, calculate_xirr]
+
+# Guards the failure where the agent fetched one fund's XIRR, reported the rest
+# as missing data, and told the user to run query_portfolio themselves. One
+# grouped call returns every fund; the answer must name them all and must never
+# mention a tool.
+- id: M-05
+  query: What is the XIRR of each of my funds? Fetch all of them.
+  type: multi_hop
+  expected: { value: 33.54, tolerance_pct: 0.1 }
+  expected_tools: [query_portfolio]
+  forbid_answer_patterns:
+    - 'query_portfolio'
+    - 'the tool'
+    - 'you (can|could|should) use'
 
 - id: M-03
   query: Compare my Axis ELSS and HDFC Flexi Cap funds.
