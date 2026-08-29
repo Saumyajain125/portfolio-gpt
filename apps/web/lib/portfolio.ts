@@ -16,9 +16,16 @@ export interface PortfolioState {
   asOf: string | null;
   totalValue: number;
   holdings: Holding[];
+  /** Seeded demo positions rather than an uploaded statement. */
+  isDemo: boolean;
 }
 
-const EMPTY: PortfolioState = { asOf: null, totalValue: 0, holdings: [] };
+const EMPTY: PortfolioState = {
+  asOf: null,
+  totalValue: 0,
+  holdings: [],
+  isDemo: false,
+};
 
 /**
  * Single source of truth for the loaded portfolio. Owned by the app shell and

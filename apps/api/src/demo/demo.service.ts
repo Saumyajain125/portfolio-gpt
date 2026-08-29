@@ -93,4 +93,32 @@ export class DemoService {
 
     return { holdingsCount: DEMO_HOLDINGS.length, asOf: DEMO_AS_OF };
   }
+
+  /**
+   * Remove the demo portfolio, leaving anything uploaded untouched (FR-30).
+   *
+   * Seeding was reversible only by uploading a real statement, which is not a
+   * step someone exploring the demo should have to take to get back to an empty
+   * account — and while the demo sat there, every answer was about synthetic
+   * positions. Deleting the sentinel document cascades its folios, holdings and
+   * transactions; a user who never seeded has nothing to delete.
+   */
+  async clear(userId: string): Promise<{ removed: boolean }> {
+    const result = await this.db.query(
+      'DELETE FROM documents WHERE user_id = $1 AND s3_key = $2',
+      [userId, DEMO_S3_KEY],
+    );
+    // pg returns [rows, rowCount] for DELETE through TypeORM's raw query.
+    const rowCount = Array.isArray(result) ? Number(result[1] ?? 0) : 0;
+    return { removed: rowCount > 0 };
+  }
+
+  /** True when the user's current portfolio came from the demo seed. */
+  async isDemo(userId: string): Promise<boolean> {
+    const rows = await this.db.query(
+      `SELECT 1 FROM documents WHERE user_id = $1 AND s3_key = $2 LIMIT 1`,
+      [userId, DEMO_S3_KEY],
+    );
+    return rows.length > 0;
+  }
 }

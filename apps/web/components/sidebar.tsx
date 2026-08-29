@@ -27,6 +27,7 @@ export function Sidebar({
   onClose,
 }: SidebarProps) {
   const [seeding, setSeeding] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const hasPortfolio = portfolio.holdings.length > 0;
   const buckets = allocation(portfolio);
 
@@ -37,6 +38,16 @@ export function Sidebar({
       onDemoLoaded();
     } finally {
       setSeeding(false);
+    }
+  }
+
+  async function removeDemo() {
+    setRemoving(true);
+    try {
+      await fetch('/api/demo', { method: 'DELETE' });
+      onDemoLoaded(); // same refresh; the portfolio just went back to empty
+    } finally {
+      setRemoving(false);
     }
   }
 
@@ -114,7 +125,21 @@ export function Sidebar({
           <UploadIcon className="size-4" />
           Upload CAS
         </button>
-        {hasPortfolio && (
+        {hasPortfolio && portfolio.isDemo && (
+          <button
+            onClick={removeDemo}
+            disabled={removing}
+            className="flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-muted transition-colors hover:bg-raised hover:text-ink disabled:opacity-50"
+          >
+            {removing ? (
+              <SpinnerIcon className="size-3.5 animate-spin" />
+            ) : (
+              <CloseIcon className="size-3.5" />
+            )}
+            Remove demo portfolio
+          </button>
+        )}
+        {hasPortfolio && !portfolio.isDemo && (
           <button
             onClick={loadDemo}
             disabled={seeding}
@@ -125,7 +150,7 @@ export function Sidebar({
             ) : (
               <SparkIcon className="size-3.5" />
             )}
-            Reload demo portfolio
+            Load demo portfolio
           </button>
         )}
         <p className="px-1 pt-1 text-[0.625rem] leading-relaxed text-faint">
@@ -146,7 +171,16 @@ function ValueCard({
   const asOf = formatAsOf(portfolio.asOf);
   return (
     <div className="rounded-card border border-line bg-raised p-4">
-      <p className="eyebrow">Portfolio value</p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="eyebrow">Portfolio value</p>
+        {/* Demo and real positions look identical once loaded; without this the
+            seeded portfolio reads as the user's own. */}
+        {portfolio.isDemo && (
+          <span className="shrink-0 rounded-full border border-warn/30 bg-warn/10 px-2 py-0.5 text-[0.625rem] font-medium text-warn">
+            Demo data
+          </span>
+        )}
+      </div>
       <p
         className="mt-1.5 text-[1.75rem] leading-none font-semibold tracking-tight tnum"
         title={formatINR(portfolio.totalValue)}

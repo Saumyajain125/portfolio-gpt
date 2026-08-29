@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Holding } from '../database/entities';
+import { DEMO_S3_KEY } from '../demo/demo.service';
 import { num, round2, round4 } from '../tools/math/money';
 
 export interface PortfolioSummary {
@@ -25,6 +26,13 @@ export interface PortfolioHoldings {
   asOf: string | null;
   totalValue: number;
   holdings: PortfolioHolding[];
+  /**
+   * These positions came from the demo seed, not an uploaded statement. The UI
+   * had no way to tell the two apart, so a seeded demo portfolio was
+   * indistinguishable from a real one — and an upload that imported nothing
+   * looked like it had imported nine holdings.
+   */
+  isDemo: boolean;
 }
 
 /** Non-agentic dashboard summary (GET /api/portfolio/summary). User-scoped. */
@@ -62,11 +70,13 @@ export class PortfolioService {
    */
   async holdingsList(userId: string): Promise<PortfolioHoldings> {
     const asOf = await this.latestAsOf(userId);
-    if (!asOf) return { asOf: null, totalValue: 0, holdings: [] };
+    if (!asOf) return { asOf: null, totalValue: 0, holdings: [], isDemo: false };
 
     const rows = await this.holdings
       .createQueryBuilder('h')
       .innerJoin('schemes', 's', 's.scheme_code = h.scheme_code')
+      .innerJoin('folios', 'f', 'f.id = h.folio_id')
+      .innerJoin('documents', 'd', 'd.id = f.document_id')
       .select([
         'h.scheme_code AS scheme_code',
         's.name AS name',
@@ -75,6 +85,7 @@ export class PortfolioService {
         'SUM(h.units) AS units',
         'MAX(h.nav) AS nav',
         'SUM(h.current_value) AS current_value',
+        `BOOL_OR(d.s3_key = '${DEMO_S3_KEY}') AS is_demo`,
       ])
       .where('h.user_id = :userId', { userId }) // FR-13 scoping
       .andWhere('h.as_of = :asOf', { asOf })
@@ -99,6 +110,7 @@ export class PortfolioService {
       asOf,
       totalValue: round2(holdings.reduce((s, h) => s + h.currentValue, 0)),
       holdings,
+      isDemo: rows.some((r) => r.is_demo === true),
     };
   }
 
