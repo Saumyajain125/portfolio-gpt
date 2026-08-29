@@ -292,7 +292,7 @@ export class QueryPortfolioTool
   }
 
   private keyOf(dims: QueryDimension[], row: Record<string, string>): string {
-    return dims.map((_, i) => row[`d${i}`]).join(' ');
+    return dims.map((_, i) => row[`d${i}`]).join('\u0000');
   }
 
   /** Scheme groups read as codes; show the fund name the user would recognise. */

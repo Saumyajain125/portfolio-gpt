@@ -357,7 +357,10 @@ export const TOOL_SCHEMAS: Record<ToolName, { schema: z.ZodType; description: st
       'get_holdings/calculate_xirr calls together. Every number is aggregated and ' +
       'rounded server-side and is final — never recompute, re-total, or re-rank ' +
       'them yourself; ask for the sort you want instead. Covers current positions ' +
-      'only, so fully exited funds do not appear — use get_transactions for those.',
+      'only, so fully exited funds do not appear — use get_transactions for those. ' +
+      '"invested" is total purchases and does not subtract redemptions, so for a ' +
+      'partly redeemed fund "gain" understates the real return — use xirr_pct ' +
+      'there, and say which measure you used.',
   },
   project_scenario: {
     schema: projectScenarioInput,

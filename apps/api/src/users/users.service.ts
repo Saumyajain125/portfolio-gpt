@@ -41,6 +41,12 @@ export class UsersService {
     res.cookie(SESSION_COOKIE, user.id, {
       httpOnly: true,
       sameSite: 'lax',
+      // With no auth, this cookie *is* the identity — whoever holds it owns the
+      // portfolio it points at. Over plain HTTP it travels in the clear, so it
+      // is marked Secure wherever the deployment terminates TLS. Left off in
+      // development, where localhost is not https and a Secure cookie would
+      // simply never be stored.
+      secure: process.env.NODE_ENV === 'production',
       maxAge: 1000 * 60 * 60 * 24 * 30,
     });
     return user;
