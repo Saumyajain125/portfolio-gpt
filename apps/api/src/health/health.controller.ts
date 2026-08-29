@@ -71,7 +71,7 @@ export class HealthController {
    */
   private checkLlm(provider: string): DepStatus {
     if (provider === 'stub') return 'up';
-    if (provider === 'bedrock') {
+    if (provider === 'bedrock' || provider === 'nova') {
       const region =
         process.env.BEDROCK_REGION ??
         process.env.AWS_REGION ??

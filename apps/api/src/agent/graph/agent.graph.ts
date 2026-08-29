@@ -117,12 +117,18 @@ export function buildAgentGraph(deps: GraphDeps) {
       invalid_tool_calls: acc?.invalid_tool_calls ?? [],
     });
 
-    const stopReason =
-      (acc?.response_metadata?.stop_reason as string | undefined) ??
-      (acc?.response_metadata?.finish_reason as string | undefined);
+    // Providers disagree on the key: the Messages API reports `stop_reason`,
+    // Bedrock Converse `stopReason`, OpenAI-shaped models `finish_reason`.
+    // Reading only one silently disables the truncation guard on the others.
+    const meta = acc?.response_metadata ?? {};
+    const stopReason = (meta.stop_reason ?? meta.stopReason ?? meta.finish_reason) as
+      | string
+      | undefined;
 
     return {
       messages: [message],
+      // Converse spells the truncated stop reason `max_tokens`; the Messages API
+      // uses the same word, so one comparison covers both.
       argsTruncated: stopReason === 'max_tokens',
       inputTokens: acc?.usage_metadata?.input_tokens ?? 0,
       outputTokens: acc?.usage_metadata?.output_tokens ?? 0,
