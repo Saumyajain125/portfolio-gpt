@@ -44,6 +44,13 @@ export interface DoneEvent {
 export type ChatStreamErrorCode =
   | 'PROVIDER_TIMEOUT'
   | 'PROVIDER_ERROR'
+  /**
+   * The provider rejected the request for a reason retrying cannot fix: a bad
+   * or wrong-type API key, a model the account has no access to, a region
+   * without the model. Distinct from PROVIDER_ERROR precisely so the client
+   * stops offering "try again" for a fault only a config change resolves.
+   */
+  | 'PROVIDER_CONFIG'
   | 'RATE_LIMITED'
   | 'CONTEXT_OVERFLOW';
 

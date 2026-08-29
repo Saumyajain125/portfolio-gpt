@@ -15,6 +15,7 @@ import type { AgentEmitter } from '../agent/agent.types';
 import { ConversationService } from '../conversation/conversation.service';
 import { PortfolioService } from '../portfolio/portfolio.service';
 import { UsersService } from '../users/users.service';
+import { classifyProviderError } from './provider-error';
 import { SseStream } from './sse';
 
 /**
@@ -114,8 +115,9 @@ export class ChatController {
         ms: Date.now() - started,
       });
     } catch (err) {
-      this.logger.error({ err }, 'chat run failed');
-      sse.send('error', { code: 'PROVIDER_ERROR', retryable: true });
+      const classified = classifyProviderError(err);
+      this.logger.error({ err, ...classified }, 'chat run failed');
+      sse.send('error', classified);
     } finally {
       sse.end();
     }

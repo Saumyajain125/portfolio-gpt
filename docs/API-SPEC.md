@@ -80,12 +80,19 @@ answer).
 
 ### Chat stream errors
 
-| Code | Retryable |
-|---|---|
-| `PROVIDER_TIMEOUT` | yes |
-| `PROVIDER_ERROR` | yes |
-| `RATE_LIMITED` | no (client shows cap message) |
-| `CONTEXT_OVERFLOW` | no (history trimmed; should not occur) |
+| Code | Retryable | Raised for |
+|---|---|---|
+| `PROVIDER_TIMEOUT` | yes | 408, socket timeouts, connection resets |
+| `PROVIDER_ERROR` | yes | 5xx, and anything with no recognisable status |
+| `PROVIDER_CONFIG` | **no** | 401/403 (bad or wrong-type key), 404 (model absent or not entitled), malformed 400 |
+| `RATE_LIMITED` | no (client shows cap message) | 429 |
+| `CONTEXT_OVERFLOW` | no (history trimmed; should not occur) | 400 naming context length |
+
+`retryable` is classified from the provider's status, not assumed. `PROVIDER_CONFIG`
+exists because the most common real-world failure — a key of the wrong type, or a
+Bedrock model the account has not been granted — is permanent, and Bedrock reports
+it as a 404 `not_found_error` that reads transient. Telling the user to retry that
+sends them in circles.
 
 ## Cross-cutting
 
