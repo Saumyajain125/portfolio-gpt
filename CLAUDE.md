@@ -37,8 +37,16 @@ hybrid document retrieval, with an automated evaluation harness proving accuracy
    `ToolNode`: it executes tools straight from model-supplied arguments, which
    would put the scoping predicate inside the model's reach. (AD-24, superseding
    AD-1)
-5. **No investment advice, ever.** Enforced in system prompt + refusal eval cases
-   + persistent UI disclaimer.
+5. **Analysis and suggestions yes; forecasts no.** The agent interprets its own
+   tool output and answers "what should I do" directly — saying which option it
+   would look at first, tied to a returned figure, with what would change the
+   answer and the unknowns that bear on it (system prompt v3 rules 3–4, graded by
+   the `advisory` eval cases). It never forecasts markets, indices, NAVs, or
+   relative fund performance — nothing grounds that (rule 5, `refusal` cases).
+   Forward figures come only from `project_scenario`, always with the assumed rate
+   stated. What keeps this honest is tool-sourced figures and the forecast limit,
+   not disclaimer volume: the adviser note is stated once where it is relevant
+   (rule 6), never per turn. Persistent UI disclaimer stays.
 6. **Money is `numeric`, never float.** Units scale 4, currency scale 2, NAV scale 4.
 7. **Cut scope, never quality.** The evaluation harness and live deployment are
    never dropped. Anything not in PRD §7.1 requires deleting something else.
@@ -64,6 +72,20 @@ hybrid document retrieval, with an automated evaluation harness proving accuracy
 - Tool handlers are unit-tested without the model; the agent loop is tested against
   a stubbed provider with scripted tool-use responses.
 - Secrets in `.env` (gitignored); `.env.example` documents every variable.
+- **Two documents are called "CAS"**, and the parser handles both by layout, not
+  by registrar (`cas-parser.service.ts`). The *detailed* statement is folio →
+  scheme → ledger blocks and yields transactions. The *Consolidated Account
+  Summary* is a single holdings table (folio, ISIN, name, cost, units, NAV date,
+  NAV, market value, RTA) with **no ledger at all** — it yields positions but no
+  history, so XIRR and contribution questions have nothing to answer from. It
+  also has no AMC column; the fund house is recovered from the scheme-name prefix
+  against the brand list in `parser/amc.ts`, and is `Unknown` when unrecognised.
+- **An extraction that finds nothing is a failure, not an empty success.**
+  `assertExtracted` raises `ERR_FORMAT` rather than marking the document PARSED
+  with zero holdings, and `getStatus` counts holdings *for that document* — both
+  because the original bug was an upload reporting success while importing
+  nothing. Use `npm run cas:layout -- <pdf>` to see which patterns a real
+  statement misses; it prompts for the password and redacts its output.
 - CAS passwords: masked in transit (browser encrypts to the API's RSA public key,
   `GET /api/crypto/public-key`; plaintext accepted as a curl/CI fallback); then
   in-memory for the job duration only — never logged, never persisted.

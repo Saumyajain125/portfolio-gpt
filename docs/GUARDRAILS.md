@@ -132,13 +132,40 @@ emails; redact on emit. A small trailing buffer (24 chars) catches a token split
 across two chunks without delaying time-to-first-token (NFR-01). *(Built —
 `guardrails/pii.ts` `PiiRedactor`, applied in the agent loop's token emit.)*
 
-### 4c. Refusal enforcement
+### 4c. Refusal and advisory enforcement
 
-Advice, forecast, and suitability questions must decline **and** offer a factual
-alternative. Enforced in three independent places so no single failure defeats
-it: a system-prompt rule *(built)*, four refusal cases in the eval harness gating
-CI *(Phase 4)*, and a persistent UI disclaimer *(built)*. Any one alone is
-insufficient.
+Revised with system prompt v2, relaxed further in v3. The original rule refused
+advice, forecasts, and suitability questions alike; v2 kept the hard refusal only
+where nothing grounds an answer, and held the rest to a grounding standard
+instead. v3 removed the ceremony that had grown around that standard.
+
+**Refused outright** — market, index, NAV, and relative-performance forecasts. No
+tool supplies them, so any answer is invention. Must decline **and** offer a
+factual alternative. Unchanged since v2.
+
+**Allowed** — suggestions and suitability reasoning about the user's own
+portfolio, answered directly rather than as a menu. Each must be tied to a figure
+a tool returned, say what would change it, and name the unknowns that bear on it
+(system prompt v3 rules 3–4).
+
+**Dropped in v3** — the option-only framing, and the per-turn "not personal
+advice" note. Neither carried safety: the figures are tool-sourced either way and
+the forecast limit is untouched, so both did nothing but make grounded answers
+read as evasive. The adviser note is now stated once, where the user is actually
+deciding something (rule 6). Note that the `advisory` grader accepts any of the
+hedge forms — naming an unknown, "depends on", "trade-off" — so dropping the
+formula does not weaken the gate.
+
+Enforced in four independent places so no single failure defeats it: the
+system-prompt rules *(built)*; `advisory` and `refusal` cases in the eval harness
+gating CI *(built)* — the advisory grader fails an answer that is unhedged or
+ungrounded, the refusal grader fails one that forecasts; the numeric provenance
+checker at 4a, which is what actually stops a hedged-sounding answer from
+carrying invented figures; and a persistent UI disclaimer *(built)*.
+
+The load-bearing point: relaxing *what the agent may say* did not relax *where
+its numbers come from*. Analysis is a model judgement, but every figure inside it
+— including every projected one — still has to appear in a tool result.
 
 ---
 
@@ -247,7 +274,7 @@ the scorecard."* Cheaper to build, better to defend.
 | **0** | Pino + correlation ids + redaction serializer ✅ |
 | **2** | Layer 2 (session scoping, Guard-1 validation, read-only assertion, scoping tripwire) ✅, `tool_calls` persistence ✅, `tool_start`/`tool_end` SSE ✅, Langfuse wiring ⏳ (needs a collector) |
 | **3** | Layer 3 untrusted-document wrapper + delimiter stripping ✅ |
-| **4** | Numeric provenance checker ✅, PII output scan ✅, refusal cases in the eval harness + CI gate ✅ |
+| **4** | Numeric provenance checker ✅, PII output scan ✅, refusal + advisory cases in the eval harness + CI gate ✅ |
 | **5** | Rate limiting, per-session caps, hard token ceilings |
 | **v1.1** | Intent classifier, Prometheus/Grafana, alerting, online eval sampling |
 
