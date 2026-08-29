@@ -8,7 +8,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import Redis from 'ioredis';
 import { DataSource } from 'typeorm';
 
-type DepStatus = 'up' | 'down' | 'not_configured';
+type DepStatus = 'up' | 'down' | 'not_configured' | 'misconfigured';
 
 /**
  * Bound so a stalled dependency cannot hold the request open past the load
@@ -78,7 +78,13 @@ export class HealthController {
         process.env.AWS_DEFAULT_REGION;
       return region ? 'up' : 'not_configured';
     }
-    return process.env.ANTHROPIC_API_KEY ? 'up' : 'not_configured';
+    // Shape-checked, not merely present. A Bedrock bearer token pasted into
+    // ANTHROPIC_API_KEY is non-empty, so a presence check reports "up" while
+    // every request 401s — the health endpoint actively pointing away from the
+    // real fault. First-party keys are `sk-ant-…`.
+    const key = process.env.ANTHROPIC_API_KEY;
+    if (!key) return 'not_configured';
+    return key.startsWith('sk-ant-') ? 'up' : 'misconfigured';
   }
 
   private async checkDb(): Promise<DepStatus> {

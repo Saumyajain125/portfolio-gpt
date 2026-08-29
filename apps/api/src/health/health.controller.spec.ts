@@ -81,6 +81,33 @@ describe('GET /health', () => {
     expect(body.db).toBe('down');
   });
 
+  /**
+   * Observed for real: a Bedrock bearer token pasted into ANTHROPIC_API_KEY.
+   * It is non-empty, so a presence check called it "up" while every chat 401'd —
+   * the health endpoint pointing away from the actual fault.
+   */
+  it('flags a key that is not an Anthropic key as misconfigured', async () => {
+    process.env.LLM_PROVIDER = 'anthropic';
+    process.env.ANTHROPIC_API_KEY = 'bedrock-api-key-YmVkcm9jay5hbWF6b25hd3M=';
+
+    expect((await new HealthController(UP).health()).llm).toBe('misconfigured');
+  });
+
+  it('accepts a well-formed Anthropic key', async () => {
+    process.env.LLM_PROVIDER = 'anthropic';
+    process.env.ANTHROPIC_API_KEY = 'sk-ant-api03-xxxxxxxx';
+
+    expect((await new HealthController(UP).health()).llm).toBe('up');
+  });
+
+  it('does not shape-check the key when the provider is bedrock', async () => {
+    process.env.LLM_PROVIDER = 'bedrock';
+    process.env.BEDROCK_REGION = 'ap-south-1';
+    process.env.ANTHROPIC_API_KEY = 'bedrock-api-key-YmVkcm9jaw==';
+
+    expect((await new HealthController(UP).health()).llm).toBe('up');
+  });
+
   it('reports bedrock as unconfigured without a region', async () => {
     process.env.LLM_PROVIDER = 'bedrock';
     delete process.env.BEDROCK_REGION;
