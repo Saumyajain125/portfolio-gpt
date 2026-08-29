@@ -36,25 +36,41 @@ Two consequences worth knowing before you start:
 
 This is the step people miss, and its failure mode looks like a bad model id.
 
-1. Pick a region. **Claude availability on Bedrock is region-limited, and it is
-   usually not the region you'd pick for everything else.** `ap-south-1` (Mumbai),
-   the natural home for an India-focused app, has historically not carried the
-   newest Claude models. Check the model list for your candidate region before
-   committing; `us-east-1` and `us-west-2` get models first.
+1. Pick a region. Claude availability on Bedrock is region-limited, so check
+   rather than assume — but don't assume the worst either: **`ap-south-1`
+   (Mumbai) carries the current Claude models**, verified 2026-08-29, including
+   `claude-sonnet-5`. An India-facing deployment does not have to send prompts
+   across regions.
 
-   It's fine for Bedrock to live in a different region from your database and S3
-   bucket — the app makes a normal HTTPS call. Just be deliberate about it, since
+   It's still fine for Bedrock to live in a different region from your database
+   and S3 bucket — the app makes a normal HTTPS call. Just be deliberate, since
    it means cross-region data flow for prompt content.
 
 2. In the AWS console → **Bedrock** → **Model access** (in your chosen region),
    request access to the Anthropic Claude models you intend to use. Approval for
    Claude is typically immediate. Do this per region.
 
-3. Confirm from the CLI:
+   **This is the step that actually blocks you, and neither the region list nor
+   IAM will tell you it's missing.**
+
+3. Confirm — and note that the obvious command is the wrong one:
 
 ```bash
-aws bedrock list-foundation-models --region us-east-1 --by-provider anthropic --query 'modelSummaries[].modelId' --output table
+aws bedrock list-foundation-models --region ap-south-1 --by-provider anthropic --query 'modelSummaries[].modelId' --output table
 ```
+
+   That lists what exists **in the region**, not what your account may invoke. A
+   model appears here and still 404s on every call. The command that answers the
+   real question is:
+
+```bash
+aws bedrock get-foundation-model-availability --model-id anthropic.claude-sonnet-5 --region ap-south-1
+```
+
+   `agreementAvailability.status` must read `AVAILABLE`. If it says
+   `NOT_AVAILABLE` while `entitlementAvailability`, `regionAvailability` and
+   `authorizationStatus` are all fine, the model agreement has not been accepted
+   — go back to step 2. Nothing else in the stack reports this legibly.
 
 4. If you'll use Bedrock for embeddings too, request access to
    **Amazon Titan Text Embeddings V2** in the same region.
@@ -298,7 +314,8 @@ establishes its own baseline rather than being judged against Anthropic-API numb
 
 | Symptom | Cause |
 |---|---|
-| `AccessDeniedException` on invoke | Model access not requested in that region, or IAM policy missing/wrong region in the ARN |
+| **`404 not_found_error: The model 'anthropic.claude-…' does not exist`** | **Almost always model access, not a bad id.** The Mantle endpoint reports an un-entitled model as though it were misspelled, which sends you hunting through model-id spellings that were never the problem. Confirm with `get-foundation-model-availability` (§2 step 3); the legacy `bedrock-runtime` path gives the honest message, `is not available for this account`. |
+| `AccessDeniedException` on invoke | IAM policy missing, or its ARN names a different region than the call |
 | `No AWS region or base URL found` at boot | `BEDROCK_REGION` and `AWS_REGION` both unset |
 | `ValidationException` naming the model | Model id wrong for the region, or that model isn't offered there |
 | `expected 1024 dimensions, not 1536` from Postgres | `EMBEDDING_DIMENSIONS` changed without running `npm run migrate` |

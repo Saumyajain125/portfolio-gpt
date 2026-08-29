@@ -13,7 +13,7 @@ you, including four failure modes that are easy to hit and hard to diagnose.
 
 | Decision | Why it has to come first |
 |---|---|
-| **Bedrock region vs app region** | Claude availability on Bedrock is region-limited; `ap-south-1` is the natural home for an India-facing app but likely lacks current models. Cross-region model calls are fine (normal HTTPS, some latency), but prompt content — portfolio data — crosses regions. Moving RDS later is the painful part, so pick now. |
+| **Bedrock region vs app region** | `ap-south-1` **does** carry current Claude models (verified 2026-08-29), so an India-facing deployment can keep everything in one region. Cross-region model calls work fine if you'd rather split, but prompt content — portfolio data — then leaves the region. Moving RDS later is the painful part, so pick now. |
 | **Embedding width** | `EMBEDDING_DIMENSIONS` fixes the `doc_chunks.embedding vector(N)` column. Changing it later means a migration **and** a corpus re-seed. Keep OpenAI at 1536, or go Bedrock Titan v2 at 1024. See AWS-BEDROCK.md §6. |
 | **One task or several** | With more than one API task you need a stable password keypair (below) and you should expect the cleanup cron to run on every instance. |
 
