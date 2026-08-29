@@ -18,7 +18,8 @@
     "test": "nx run-many -t test",
     "fixture:scenarios": "TSX_TSCONFIG_PATH=apps/api/tsconfig.app.json tsx apps/api/src/parser/__fixtures__/generate-cas-scenarios.ts",
     "verify:cas": "TSX_TSCONFIG_PATH=apps/api/tsconfig.app.json tsx apps/api/src/parser/__fixtures__/verify-cas-scenarios.ts",
-    "embeddings:sync": "TSX_TSCONFIG_PATH=apps/api/tsconfig.app.json tsx apps/api/src/database/sync-embedding-dimension.ts"
+    "embeddings:sync": "TSX_TSCONFIG_PATH=apps/api/tsconfig.app.json tsx apps/api/src/database/sync-embedding-dimension.ts",
+    "cas:check": "TSX_TSCONFIG_PATH=apps/api/tsconfig.app.json tsx apps/api/src/parser/__fixtures__/check-cas-password.ts"
   },
   "private": true,
   "devDependencies": {
