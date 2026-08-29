@@ -185,13 +185,16 @@ EMBEDDING_DIMENSIONS=1024
 Then resize the column and rebuild the corpus:
 
 ```bash
-npm run migrate && npm run seed:corpus
+npm run embeddings:sync && npm run seed:corpus
 ```
 
-The `SyncEmbeddingDimension` migration reads the same `EMBEDDING_DIMENSIONS` the
-app reads and reconciles `doc_chunks.embedding` to it, so the two can't drift.
-It is a **no-op when they already agree**, which is the case for every existing
-deployment — running it without setting `EMBEDDING_DIMENSIONS` changes nothing.
+**Use `embeddings:sync`, not `migrate`, for this.** The `SyncEmbeddingDimension`
+migration handles a *fresh* database correctly, but TypeORM records a migration
+as executed exactly once — so on any database where it has already run,
+`npm run migrate` reports "No migrations are pending" and silently leaves the
+column at its old width. A config-driven migration cannot also be a repeatable
+one. `embeddings:sync` is idempotent and reconciles
+`doc_chunks.embedding` to `EMBEDDING_DIMENSIONS` whenever you change it.
 
 ⚠️ **When it does act, it deletes every row in `doc_chunks`.** This is
 unavoidable: pgvector can't resize a column with rows of the old width, and
@@ -318,7 +321,8 @@ establishes its own baseline rather than being judged against Anthropic-API numb
 | `AccessDeniedException` on invoke | IAM policy missing, or its ARN names a different region than the call |
 | `No AWS region or base URL found` at boot | `BEDROCK_REGION` and `AWS_REGION` both unset |
 | `ValidationException` naming the model | Model id wrong for the region, or that model isn't offered there |
-| `expected 1024 dimensions, not 1536` from Postgres | `EMBEDDING_DIMENSIONS` changed without running `npm run migrate` |
+| `expected 1024 dimensions, not 1536` from Postgres | `EMBEDDING_DIMENSIONS` changed without running `npm run embeddings:sync` |
+| `EMBEDDING_DIMENSIONS` changed but `migrate` says "No migrations are pending" | Expected — the migration already ran once. Use `npm run embeddings:sync` |
 | Retrieval returns nothing after migrating | Column resized but corpus not rebuilt — run `npm run seed:corpus` |
 | Credentials work locally, fail in ECS | Task role missing the policy; task role ≠ task *execution* role |
 | Boot fails on `PASSWORD_PUBLIC_KEY / PASSWORD_PRIVATE_KEY are required` | Working as intended under `NODE_ENV=production` — generate and inject a stable pair (above) |
