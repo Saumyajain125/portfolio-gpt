@@ -1,4 +1,3 @@
-import { AnthropicBedrockMantle } from '@anthropic-ai/bedrock-sdk';
 import { ChatAnthropic } from '@langchain/anthropic';
 import { ChatBedrockConverse } from '@langchain/aws';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
@@ -56,17 +55,15 @@ export function createChatModel(): BaseChatModel {
   }
 
   if (provider === 'bedrock') {
-    return new ChatAnthropic({
+    // Converse with an inference profile, not the Mantle endpoint (reversing
+    // AD-25). Mantle takes bare `anthropic.claude-…` ids, and on an account
+    // whose access is granted via inference profiles every one of those 404s
+    // with "the model does not exist" — indistinguishable from having no access
+    // at all. Converse addresses the profile directly and works.
+    return new ChatBedrockConverse({
       model: toBedrockModelId(model),
+      region: process.env.BEDROCK_REGION ?? process.env.AWS_REGION ?? 'us-east-1',
       maxTokens,
-      // Key is unused on this path — SigV4 comes from the AWS credential chain —
-      // but ChatAnthropic requires one to be present before it builds a client.
-      apiKey: 'bedrock-sigv4',
-      createClient: () =>
-        new AnthropicBedrockMantle({
-          // undefined → the SDK falls back to AWS_REGION / AWS_DEFAULT_REGION.
-          awsRegion: process.env.BEDROCK_REGION,
-        }) as never,
     });
   }
 

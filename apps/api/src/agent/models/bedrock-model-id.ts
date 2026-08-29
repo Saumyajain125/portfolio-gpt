@@ -1,10 +1,24 @@
 /**
- * Bedrock model ids carry an `anthropic.` provider prefix. Accept either
- * spelling in `LLM_MODEL` so flipping `LLM_PROVIDER=bedrock` doesn't also
- * require editing the model id (a 404 that reads like a missing-model error).
+ * Resolve `LLM_MODEL` to an Anthropic **inference profile** id.
+ *
+ * Claude on Bedrock is generally reachable only through a cross-region
+ * inference profile, not a bare `anthropic.claude-…` id. This is easy to miss
+ * because the failure is indistinguishable from having no access at all:
+ * `get-foundation-model-availability` reports the *base* model as
+ * NOT_AVAILABLE, and the Mantle endpoint answers a bare id with
+ * `404 not_found_error`, so an account that can happily invoke
+ * `global.anthropic.claude-sonnet-4-6` looks completely locked out.
+ * `aws bedrock list-inference-profiles` is what actually answers the question.
+ *
+ * Current models live under `global.`, older ones under a regional geography
+ * (`apac.`, `eu.`, `us.`). Since that split cannot be derived from the name, an
+ * id that already carries a geography is passed through untouched — set
+ * `LLM_MODEL` to a full profile id when using anything but a current model.
  */
 export function toBedrockModelId(model: string): string {
-  return model.startsWith('anthropic.') ? model : `anthropic.${model}`;
+  if (GEOGRAPHIES.some((g) => model.startsWith(g))) return model;
+  const bare = model.startsWith('anthropic.') ? model : `anthropic.${model}`;
+  return `global.${bare}`;
 }
 
 /**
@@ -24,7 +38,7 @@ export function inferenceProfilePrefix(region: string): string {
   return '';
 }
 
-const GEOGRAPHIES = ['apac.', 'eu.', 'us.', 'us-gov.'];
+const GEOGRAPHIES = ['global.', 'apac.', 'eu.', 'us.', 'us-gov.'];
 
 /**
  * Resolve `LLM_MODEL` to a Nova inference-profile id for `region`. Accepts a

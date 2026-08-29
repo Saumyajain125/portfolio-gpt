@@ -67,10 +67,25 @@ aws bedrock list-foundation-models --region ap-south-1 --by-provider anthropic -
 aws bedrock get-foundation-model-availability --model-id anthropic.claude-sonnet-5 --region ap-south-1
 ```
 
-   `agreementAvailability.status` must read `AVAILABLE`. If it says
-   `NOT_AVAILABLE` while `entitlementAvailability`, `regionAvailability` and
-   `authorizationStatus` are all fine, the model agreement has not been accepted
-   — go back to step 2. Nothing else in the stack reports this legibly.
+   **Both of those describe *base* models, and Claude is normally invoked through
+   an inference profile instead** — so a model you can actually use will often
+   report `agreementAvailability: NOT_AVAILABLE` here. Do not conclude you are
+   locked out on that basis. The list that matters is:
+
+```bash
+aws bedrock list-inference-profiles --region ap-south-1 --query 'inferenceProfileSummaries[?contains(inferenceProfileId,`anthropic`)].inferenceProfileId' --output text
+```
+
+   Set `LLM_MODEL` to one of those ids (`global.anthropic.claude-sonnet-4-6`,
+   `apac.anthropic.claude-3-7-sonnet-…`). Current models sit under `global.`,
+   older ones under a regional geography, and the split is not derivable from
+   the name — so pass the full profile id rather than a bare model name.
+
+   If invocation then fails with `INVALID_PAYMENT_INSTRUMENT`, the blocker is
+   billing, not access: Anthropic models are billed via AWS Marketplace and
+   require a valid payment method on the account. Amazon's own models keep
+   working without one, which makes this look like a model-access problem when
+   it is not.
 
 4. If you'll use Bedrock for embeddings too, request access to
    **Amazon Titan Text Embeddings V2** in the same region.
@@ -317,7 +332,8 @@ establishes its own baseline rather than being judged against Anthropic-API numb
 
 | Symptom | Cause |
 |---|---|
-| **`404 not_found_error: The model 'anthropic.claude-…' does not exist`** | **Almost always model access, not a bad id.** The Mantle endpoint reports an un-entitled model as though it were misspelled, which sends you hunting through model-id spellings that were never the problem. Confirm with `get-foundation-model-availability` (§2 step 3); the legacy `bedrock-runtime` path gives the honest message, `is not available for this account`. |
+| **`AccessDeniedException: … INVALID_PAYMENT_INSTRUMENT`** | **The account has no valid payment method.** Every Anthropic model on Bedrock is billed through an AWS Marketplace subscription, which needs one; Amazon's own models (Nova, Titan) are billed directly and keep working, so the account looks half-broken rather than unpaid. Fix under **Billing → Payment preferences**, not under Model access. This is the true cause behind most of the rows below. |
+| **`404 not_found_error: The model 'anthropic.claude-…' does not exist`** | Usually a bare model id where an **inference profile** was required — Claude is generally reachable only as `global.anthropic.…` or `apac.anthropic.…`. `list-foundation-models` and `get-foundation-model-availability` both describe *base* models and will report NOT_AVAILABLE for a model you can actually invoke through its profile. Run `aws bedrock list-inference-profiles` — that is the list that matters. |
 | `AccessDeniedException` on invoke | IAM policy missing, or its ARN names a different region than the call |
 | `No AWS region or base URL found` at boot | `BEDROCK_REGION` and `AWS_REGION` both unset |
 | `ValidationException` naming the model | Model id wrong for the region, or that model isn't offered there |

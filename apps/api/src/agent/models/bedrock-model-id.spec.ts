@@ -4,15 +4,38 @@ import {
   toNovaModelId,
 } from './bedrock-model-id';
 
+/**
+ * Claude on Bedrock is reached through a cross-region inference profile, not a
+ * bare `anthropic.claude-…` id. A bare id 404s with "the model does not exist",
+ * which reads as no-access rather than a naming mistake — so this resolver is
+ * what stands between a working config and a misleading dead end.
+ */
 describe('toBedrockModelId', () => {
-  it('adds the Bedrock provider prefix to a bare model id', () => {
-    expect(toBedrockModelId('claude-sonnet-5')).toBe('anthropic.claude-sonnet-5');
+  it('resolves a bare model name to a global inference profile', () => {
+    expect(toBedrockModelId('claude-sonnet-4-6')).toBe(
+      'global.anthropic.claude-sonnet-4-6',
+    );
   });
 
-  it('leaves an already-prefixed id alone', () => {
-    expect(toBedrockModelId('anthropic.claude-sonnet-5')).toBe(
-      'anthropic.claude-sonnet-5',
+  it('resolves a provider-qualified id to a profile', () => {
+    expect(toBedrockModelId('anthropic.claude-sonnet-4-6')).toBe(
+      'global.anthropic.claude-sonnet-4-6',
     );
+  });
+
+  /**
+   * Current models live under `global.`, older ones under a regional geography,
+   * and that split cannot be derived from the name — so an explicit profile id
+   * must survive untouched.
+   */
+  it('passes through an id that already names a profile', () => {
+    for (const id of [
+      'global.anthropic.claude-sonnet-4-6',
+      'apac.anthropic.claude-3-7-sonnet-20250219-v1:0',
+      'us.anthropic.claude-3-5-sonnet-20241022-v2:0',
+    ]) {
+      expect(toBedrockModelId(id)).toBe(id);
+    }
   });
 });
 
