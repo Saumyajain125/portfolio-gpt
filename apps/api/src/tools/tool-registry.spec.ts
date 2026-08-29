@@ -33,6 +33,15 @@ function buildRegistry(overrides: Partial<Record<string, ToolDefinition>> = {}) 
     (overrides.search_documents ?? noop) as never,
     fakeTool('query_portfolio', z.object({}), async () => ({})) as never,
     fakeTool('project_scenario', z.object({}), async () => ({})) as never,
+    fakeTool('get_financial_profile', z.object({}), async () => ({})) as never,
+    (overrides.save_financial_profile ??
+      fakeTool(
+        'save_financial_profile',
+        z.object({}),
+        async () => ({}),
+        'write_own_profile',
+      )) as never,
+    fakeTool('plan_goals', z.object({}), async () => ({})) as never,
   );
 }
 
@@ -81,16 +90,26 @@ describe('ToolRegistry.dispatch', () => {
     expect(registry.scopingViolationCount).toBe(1);
   });
 
-  it('exposes provider specs for all eight tools', () => {
+  it('exposes provider specs for every registered tool', () => {
     const registry = buildRegistry();
     const specs = registry.specs();
-    expect(specs).toHaveLength(8);
+    expect(specs).toHaveLength(11);
     expect(specs.every((s) => s.description.length > 0 && s.inputSchema)).toBe(true);
   });
 });
 
-describe('ToolRegistry read-only assertion (GUARDRAILS L2 #3)', () => {
-  it('fails to construct if any tool declares a side effect', () => {
+/**
+ * The assertion was "every tool is 'none'". Planning needs the agent to remember
+ * what the user tells it, so the rule is now an allowlist: profile writes are
+ * admitted, and everything that could reach another user or the outside world
+ * still fails boot.
+ */
+describe('ToolRegistry side-effect allowlist (GUARDRAILS L2 #3)', () => {
+  it('admits a tool that writes only the caller\'s own profile', () => {
+    expect(() => buildRegistry()).not.toThrow();
+  });
+
+  it('fails to construct on an unrestricted write', () => {
     expect(() =>
       buildRegistry({
         search_documents: fakeTool(
@@ -100,7 +119,33 @@ describe('ToolRegistry read-only assertion (GUARDRAILS L2 #3)', () => {
           'write',
         ),
       }),
-    ).toThrow(/read-only/i);
+    ).toThrow(/side effects must be one of/i);
+  });
+
+  it('fails to construct on a tool that can send', () => {
+    expect(() =>
+      buildRegistry({
+        save_financial_profile: fakeTool(
+          'save_financial_profile',
+          z.object({}),
+          async () => ({}),
+          'send',
+        ),
+      }),
+    ).toThrow(/side effects must be one of/i);
+  });
+
+  it('fails to construct on a tool that calls out externally', () => {
+    expect(() =>
+      buildRegistry({
+        search_documents: fakeTool(
+          'search_documents',
+          z.object({}),
+          async () => ({}),
+          'external',
+        ),
+      }),
+    ).toThrow(/side effects must be one of/i);
   });
 });
 

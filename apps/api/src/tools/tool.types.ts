@@ -14,12 +14,31 @@ export interface ToolContext {
 }
 
 /**
- * Declared side effect of a tool. The registry asserts every tool is 'none' at
- * boot (GUARDRAILS.md L2 #3): no tool may write, send, mutate, or call a
- * side-effecting external API, so a successful prompt injection can only produce
- * a wrong answer, never a wrong action.
+ * Declared side effect of a tool. The registry asserts at boot that every tool
+ * declares one of ALLOWED_SIDE_EFFECTS (GUARDRAILS.md L2 #3).
+ *
+ * The original rule was that every tool is 'none', so a successful prompt
+ * injection could only produce a wrong answer, never a wrong action. Financial
+ * planning needs the agent to remember what the user tells it about themselves,
+ * which cannot be done without a write. Rather than drop the assertion, the
+ * allowlist admits exactly one further kind: 'write_own_profile', which may
+ * touch only the caller's own profile and goal rows, bound to ctx.userId. It
+ * cannot reach another user, cannot touch holdings, transactions or documents,
+ * and cannot send anything anywhere. The blast radius becomes a wrong stated
+ * goal — visible to the user and correctable by saying so — rather than a wrong
+ * answer only, which is a real widening and is recorded as such.
  */
-export type ToolSideEffect = 'none' | 'write' | 'send' | 'external';
+export type ToolSideEffect =
+  | 'none'
+  | 'write_own_profile'
+  | 'write'
+  | 'send'
+  | 'external';
+
+export const ALLOWED_SIDE_EFFECTS: ReadonlySet<ToolSideEffect> = new Set([
+  'none',
+  'write_own_profile',
+]);
 
 /** A tool: its input schema (Guard 1 validation) and its scoped handler. */
 export interface ToolDefinition<I = unknown, O = unknown> {

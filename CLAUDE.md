@@ -40,15 +40,22 @@ hybrid document retrieval, with an automated evaluation harness proving accuracy
 5. **Analysis and suggestions yes; forecasts no.** The agent interprets its own
    tool output and answers "what should I do" directly — saying which option it
    would look at first, tied to a returned figure, with what would change the
-   answer and the unknowns that bear on it (system prompt v3 rules 3–4, graded by
+   answer and the unknowns that bear on it (system prompt v4 rules 7–8, graded by
    the `advisory` eval cases). It never forecasts markets, indices, NAVs, or
-   relative fund performance — nothing grounds that (rule 5, `refusal` cases).
+   relative fund performance — nothing grounds that (rule 10, `refusal` cases).
    Forward figures come only from `project_scenario`, always with the assumed rate
    stated. What keeps this honest is tool-sourced figures and the forecast limit,
    not disclaimer volume: the adviser note is stated once where it is relevant
-   (rule 6), never per turn. Persistent UI disclaimer stays.
-6. **Money is `numeric`, never float.** Units scale 4, currency scale 2, NAV scale 4.
-7. **Cut scope, never quality.** The evaluation harness and live deployment are
+   (rule 11), never per turn. Persistent UI disclaimer stays.
+6. **Planning is arithmetic on stated assumptions, elicited not assumed.** The
+   agent asks what the user is saving towards, records it (`save_financial_profile`
+   — the one write tool, scoped to the caller's own profile and goals), and
+   reports the gap from `plan_goals`. Every planning figure is TypeScript
+   (`planning/planning.ts`), every projection names its assumed return and
+   inflation, and `missing` drives what to ask for rather than a default filling
+   the hole. System prompt v4 rules 3-6.
+7. **Money is `numeric`, never float.** Units scale 4, currency scale 2, NAV scale 4.
+8. **Cut scope, never quality.** The evaluation harness and live deployment are
    never dropped. Anything not in PRD §7.1 requires deleting something else.
 
 ## Working docs
@@ -58,7 +65,7 @@ hybrid document retrieval, with an automated evaluation harness proving accuracy
 | [docs/PRD.md](docs/PRD.md) | Full product spec (converted from the source .docx) |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Components, monorepo layout, architectural decisions |
 | [docs/DATA-MODEL.md](docs/DATA-MODEL.md) | Full DDL for every table + indexing strategy |
-| [docs/AGENT-TOOLS.md](docs/AGENT-TOOLS.md) | Six tool specs, schemas, system prompt, loop guards |
+| [docs/AGENT-TOOLS.md](docs/AGENT-TOOLS.md) | Tool specs, schemas, system prompt, loop guards |
 | [docs/API-SPEC.md](docs/API-SPEC.md) | HTTP surface, SSE event contract, error codes |
 | [docs/EVALUATION.md](docs/EVALUATION.md) | Golden dataset format, graders, metrics, CI gate |
 | [docs/GUARDRAILS.md](docs/GUARDRAILS.md) | Four-layer guardrail policy + monitoring stack, with enforcement status |

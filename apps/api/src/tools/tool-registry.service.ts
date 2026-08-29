@@ -6,6 +6,9 @@ import {
   type ToolName,
 } from 'shared';
 import { CalculateXirrTool } from './handlers/calculate-xirr.tool';
+import { GetFinancialProfileTool } from './handlers/get-financial-profile.tool';
+import { PlanGoalsTool } from './handlers/plan-goals.tool';
+import { SaveFinancialProfileTool } from './handlers/save-financial-profile.tool';
 import { CompareFundsTool } from './handlers/compare-funds.tool';
 import { GetAssetAllocationTool } from './handlers/get-asset-allocation.tool';
 import { GetHoldingsTool } from './handlers/get-holdings.tool';
@@ -13,7 +16,12 @@ import { GetTransactionsTool } from './handlers/get-transactions.tool';
 import { ProjectScenarioTool } from './handlers/project-scenario.tool';
 import { QueryPortfolioTool } from './handlers/query-portfolio.tool';
 import { SearchDocumentsTool } from './handlers/search-documents.tool';
-import type { ToolContext, ToolDefinition, ToolSpec } from './tool.types';
+import {
+  ALLOWED_SIDE_EFFECTS,
+  type ToolContext,
+  type ToolDefinition,
+  type ToolSpec,
+} from './tool.types';
 
 export interface ToolDispatchResult {
   ok: boolean;
@@ -48,6 +56,9 @@ export class ToolRegistry {
     searchDocuments: SearchDocumentsTool,
     queryPortfolio: QueryPortfolioTool,
     projectScenario: ProjectScenarioTool,
+    getFinancialProfile: GetFinancialProfileTool,
+    saveFinancialProfile: SaveFinancialProfileTool,
+    planGoals: PlanGoalsTool,
   ) {
     const all = [
       getHoldings,
@@ -58,15 +69,22 @@ export class ToolRegistry {
       searchDocuments,
       queryPortfolio,
       projectScenario,
+      getFinancialProfile,
+      saveFinancialProfile,
+      planGoals,
     ] as ToolDefinition[];
 
-    // Read-only registry assertion (GUARDRAILS.md L2 #3): fail boot if any tool
-    // declares a side effect. Caps injection blast radius at "wrong answer".
-    const sideEffecting = all.filter((t) => t.sideEffect !== 'none');
-    if (sideEffecting.length > 0) {
+    // Side-effect allowlist (GUARDRAILS.md L2 #3): fail boot if any tool
+    // declares an effect outside the permitted set. Nothing may write outside
+    // the caller's own profile, send, or call a side-effecting external API, so
+    // a successful injection cannot reach another user's data or the outside
+    // world.
+    const disallowed = all.filter((t) => !ALLOWED_SIDE_EFFECTS.has(t.sideEffect));
+    if (disallowed.length > 0) {
       throw new Error(
-        `Tool registry must remain read-only (GUARDRAILS.md L2): ` +
-          `${sideEffecting.map((t) => `${t.name}=${t.sideEffect}`).join(', ')}`,
+        `Tool registry side effects must be one of ` +
+          `${[...ALLOWED_SIDE_EFFECTS].join(', ')} (GUARDRAILS.md L2): ` +
+          `${disallowed.map((t) => `${t.name}=${t.sideEffect}`).join(', ')}`,
       );
     }
 

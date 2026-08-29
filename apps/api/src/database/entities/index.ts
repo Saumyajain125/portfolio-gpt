@@ -9,3 +9,7 @@ export type { TxnType } from './transaction.entity';
 export { Conversation } from './conversation.entity';
 export { Message } from './message.entity';
 export { ToolCallRow } from './tool-call.entity';
+export { FinancialProfile } from './financial-profile.entity';
+export type { RiskTolerance, TaxRegime } from './financial-profile.entity';
+export { Goal } from './goal.entity';
+export type { GoalKind } from './goal.entity';
