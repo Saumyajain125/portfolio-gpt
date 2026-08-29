@@ -4,6 +4,7 @@ import { HumanMessage } from '@langchain/core/messages';
 import { Logger } from 'nestjs-pino';
 import { checkProvenance } from '../guardrails/provenance';
 import { PiiRedactor } from '../guardrails/pii';
+import { ThinkingFilter } from '../guardrails/thinking';
 import { ToolRegistry } from '../tools/tool-registry.service';
 import type { AgentRunOptions, AgentRunResult } from './agent.types';
 import {
@@ -44,6 +45,8 @@ export class AgentService {
   async run(opts: AgentRunOptions): Promise<AgentRunResult> {
     // L4b: redact any PAN / folio / email before it reaches the client.
     const redactor = new PiiRedactor();
+    // Some models stream reasoning inline as <thinking>…</thinking>.
+    const thinking = new ThinkingFilter();
     const question = new HumanMessage(opts.question);
 
     const graph = buildAgentGraph({
@@ -56,6 +59,7 @@ export class AgentService {
       },
       emitter: opts.emitter,
       redactor,
+      thinking,
       system: systemPrompt(opts.asOf),
       signal: opts.signal,
     });
@@ -65,7 +69,7 @@ export class AgentService {
       { recursionLimit: RECURSION_LIMIT },
     );
 
-    const tail = redactor.flush();
+    const tail = redactor.push(thinking.flush()) + redactor.flush();
     if (tail) opts.emitter.token(tail);
 
     const aborted = opts.signal?.aborted ?? false;

@@ -10,6 +10,7 @@ import type { ToolRegistry } from '../../tools/tool-registry.service';
 import type { ToolContext } from '../../tools/tool.types';
 import type { AgentEmitter, ToolCallRecord } from '../agent.types';
 import type { PiiRedactor } from '../../guardrails/pii';
+import type { ThinkingFilter } from '../../guardrails/thinking';
 
 /** Guard 3 — max tool round-trips per question before a forced answer (FR-14). */
 export const MAX_ITERATIONS = 8;
@@ -20,6 +21,7 @@ export interface GraphDeps {
   ctx: ToolContext;
   emitter: AgentEmitter;
   redactor: PiiRedactor;
+  thinking: ThinkingFilter;
   system: string;
   signal?: AbortSignal;
 }
@@ -97,8 +99,13 @@ export function buildAgentGraph(deps: GraphDeps) {
         acc = acc === undefined ? chunk : acc.concat(chunk);
         const text = textOf(chunk);
         if (text) {
-          const safe = deps.redactor.push(text);
-          if (safe) deps.emitter.token(safe);
+          // Reasoning first, then PII: anything inside a thinking block is
+          // dropped outright rather than redacted and shown.
+          const visible = deps.thinking.push(text);
+          if (visible) {
+            const safe = deps.redactor.push(visible);
+            if (safe) deps.emitter.token(safe);
+          }
         }
       }
     } catch (err) {
