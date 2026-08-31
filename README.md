@@ -54,6 +54,33 @@ Next.js 15 · NestJS · PostgreSQL 16 + pgvector · BullMQ + Redis · S3 · Dock
 Full detail in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); complete product spec
 in [docs/PRD.md](docs/PRD.md).
 
+## Run it locally
+
+Everything but the model call runs on your machine — Postgres + pgvector, Redis,
+and MinIO in containers, Claude on Bedrock (or the direct Anthropic API) as the
+only thing that leaves it. Copy `.env.example` to `.env` first; `LLM_PROVIDER=stub`
+gives a keyless run.
+
+**Stores in Docker, apps on the host** — the fast edit loop:
+
+```bash
+docker compose up -d
+npm run migrate && npm run seed:all
+npm run dev:api   # :3001
+npm run dev:web   # :3002
+```
+
+**Everything in containers** — the shape a small deployment actually runs:
+
+```bash
+npm run docker:keys    # once — RSA keypair for CAS password masking
+npm run docker:setup   # migrate + seed, in-container
+npm run docker:up      # api :3001, web :3000
+```
+
+Set `WEB_PORT` / `API_PORT` if the host loop already owns those ports. The API
+runs its parse worker in-process here; deployment splits the two.
+
 ## Documentation
 
 | | |

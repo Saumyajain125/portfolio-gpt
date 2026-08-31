@@ -175,21 +175,29 @@ before serving traffic or retrieval silently returns nothing.
 
 ## Phase 7 — Web
 
-`apps/web` is Next.js 16 and is **not** in the Dockerfile.
+`apps/web` is Next.js 16 and builds from the same Dockerfile as the API, but as
+a separate image and a separate process: `docker build --target web .`
+(the default target is still the API, so Phase 4 is unchanged).
 
 **The browser never talks to the API directly.** `next.config.js` rewrites
 `/api/:path*` to `API_URL`, so every request is same-origin to the Next server,
 which proxies it onward. Three consequences:
 
-- **Set `API_URL`** on the web service to the API's address. This is the variable
-  that matters; `WEB_ORIGIN` / CORS is not in the path at all, because the
-  proxied request is server-to-server and carries no `Origin` header.
+- **`API_URL` is a *build-time* value, not a runtime one.** `next build` resolves
+  `rewrites()` and freezes the destination into `.next/routes-manifest.json`, so
+  setting `API_URL` on a running container does nothing — the server falls back
+  to `localhost:3001`, the page loads fine, and every `/api` call returns 500.
+  Pass it as `--build-arg API_URL=…` per environment (a per-deploy builder like
+  Amplify or App Runner sets it as an ordinary env var and gets the same result,
+  because it builds after the variable exists). `WEB_ORIGIN` / CORS is not in the
+  path at all, because the proxied request is server-to-server and carries no
+  `Origin` header.
 - **The API does not need to be internet-facing.** Put it behind an *internal*
   ALB in a private subnet with only the web service able to reach it. That is a
   strictly better posture than exposing both.
 - **It cannot be a static export.** `rewrites()` is a server feature, so
   S3 + CloudFront static hosting is out — web needs a running Node process
-  (Amplify, App Runner, or a second container running `next start`).
+  (Amplify, App Runner, or the `web` image running `next start`).
 
 Because the SSE stream is proxied through the Next rewrite, verify token
 streaming end to end after deploying — a proxy that buffers breaks it in exactly
@@ -244,6 +252,7 @@ run establishes its own baseline rather than being judged against stub numbers.
 | `expected 1024 dimensions, not 1536` | `EMBEDDING_DIMENSIONS` changed without running `npm run migrate` |
 | Retrieval returns nothing | Column resized but corpus not re-seeded |
 | Uploads accepted, never parse | Worker service not running, or `RUN_WORKER_INLINE` left `true` on the API |
+| Web page loads, every `/api` request 500s with `ECONNREFUSED 127.0.0.1:3001` | `API_URL` set at runtime instead of `--build-arg` — the rewrite was baked at build time |
 | `exec format error` on task start | Image built for arm64, Fargate running x86 — rebuild with `--platform linux/amd64` |
 
 ---

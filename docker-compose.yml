@@ -1,3 +1,39 @@
+# Two ways to run this locally, from one file:
+#
+#   docker compose up                     stores only — then `npm run dev:api`
+#                                         and `npm run dev:web` on the host
+#   docker compose --profile app up       everything in containers, the
+#                                         local + Bedrock shape (nothing on AWS
+#                                         but the model calls)
+#
+# First run of the app profile, once the stores are up:
+#   npm run docker:keys                   writes .env.docker (gitignored) with
+#                                         the RSA keypair the API demands under
+#                                         NODE_ENV=production
+#   docker compose --profile setup run --rm migrate
+#
+# Provider config (LLM_PROVIDER, BEDROCK_REGION, EMBEDDING_*, and the AWS
+# credentials or AWS_BEARER_TOKEN_BEDROCK) is read from your .env — the same
+# file the host dev loop uses. Only the addresses differ in here, because
+# `localhost` inside a container is the container.
+
+x-env-files: &env-files
+  # Both optional: a fresh clone runs on defaults, and .env.docker only exists
+  # after `npm run docker:keys`.
+  - path: .env
+    required: false
+  - path: .env.docker
+    required: false
+
+x-app-env: &app-env
+  DATABASE_URL: postgres://portfolio:portfolio@postgres:5432/portfolio
+  REDIS_URL: redis://redis:6379
+  S3_ENDPOINT: http://minio:9000
+  S3_BUCKET: portfolio-gpt-statements
+  S3_ACCESS_KEY_ID: minio
+  S3_SECRET_ACCESS_KEY: minio123
+  WEB_ORIGIN: http://localhost:${WEB_PORT:-3000}
+
 services:
   postgres:
     image: pgvector/pgvector:pg16
@@ -37,6 +73,86 @@ services:
       MINIO_ROOT_PASSWORD: minio123
     volumes:
       - miniodata:/data
+    healthcheck:
+      # The API creates its bucket at boot and only *warns* if that fails, so a
+      # container that starts before MinIO answers looks healthy and then
+      # rejects every upload. Gate on this instead.
+      test: ['CMD', 'curl', '-f', 'http://localhost:9000/minio/health/live']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    profiles: ['app']
+    build:
+      context: .
+      target: runtime
+    env_file: *env-files
+    environment:
+      <<: *app-env
+      PORT: '3001'
+      # One process, worker included (RUN_WORKER_INLINE defaults to inline).
+      # Deployment splits them into two services; a single local box has no
+      # reason to pay for two Node processes.
+      RUN_WORKER_INLINE: 'true'
+      # No load balancer here, so the client address is the real one.
+      TRUST_PROXY_HOPS: '0'
+    ports:
+      # Host ports are overridable because the host dev loop uses the same two:
+      #   WEB_PORT=3010 API_PORT=3011 docker compose --profile app up
+      - '${API_PORT:-3001}:3001'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    healthcheck:
+      # /api/health/ready, not /api/health — the latter is always 200 and
+      # describes failures in the body (docs/AWS-DEPLOYMENT.md Phase 5).
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://localhost:3001/api/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+  web:
+    profiles: ['app']
+    build:
+      context: .
+      target: web
+      args:
+        # The browser never calls the API directly — Next rewrites /api/* to
+        # this address server-side, so it is a container name, not localhost.
+        # A build arg rather than an env var: see the Dockerfile's web-build
+        # stage for why runtime is too late.
+        API_URL: http://api:3001
+    ports:
+      - '${WEB_PORT:-3000}:3000'
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # One-shot: docker compose --profile setup run --rm migrate
+  # seed:all embeds the corpus, so it makes real embedding calls with
+  # EMBEDDING_PROVIDER=bedrock (fractions of a cent at this corpus size).
+  migrate:
+    profiles: ['setup']
+    build:
+      context: .
+      target: runtime
+    env_file: *env-files
+    environment:
+      <<: *app-env
+    command: ['sh', '-c', 'npm run migrate && npm run seed:all']
+    depends_on:
+      postgres:
+        condition: service_healthy
 
 volumes:
   pgdata:
